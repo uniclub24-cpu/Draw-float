@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ff6b4a">
+<title>우리 아이 그림 자랑하기</title>
+<style>
+:root{--c:#ff6b4a;--c2:#ffb347;--ink:#2b2420;--sub:#7a6e66;--bg:#fff8f0;--card:#fff;--ok:#2fb36b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:480px;margin:0 auto;padding:18px 18px 40px}
+.hd{text-align:center;padding:10px 0 6px}
+.tbl{display:inline-block;background:#fff;border:2px solid var(--c);color:var(--c);border-radius:99px;padding:4px 14px;font-weight:800;font-size:14px}
+h1{font-size:24px;line-height:1.3;margin:12px 0 6px;letter-spacing:-.5px}
+.lead{color:var(--sub);font-size:15px;line-height:1.5;margin:0}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-top:16px;box-shadow:0 6px 24px rgba(120,60,20,.08)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:18px;padding:18px 14px;font-size:18px;font-weight:800;cursor:pointer;font-family:inherit}
+.btn+.btn{margin-top:10px}
+.btn.main{background:linear-gradient(135deg,var(--c),var(--c2));color:#fff;box-shadow:0 6px 16px rgba(255,107,74,.35)}
+.btn.sub{background:#fff;color:var(--ink);border:2px solid #f0e2d6}
+.btn.ghost{background:transparent;color:var(--sub);font-size:15px;padding:12px;font-weight:600}
+.btn:disabled{opacity:.5}
+.btn .em{font-size:24px}
+.prev{position:relative;border-radius:18px;min-height:220px;display:flex;align-items:center;justify-content:center;overflow:hidden;
+ background:repeating-conic-gradient(#f3ece6 0 25%,#fff 0 50%) 0 0/22px 22px}
+.prev img{max-width:92%;max-height:300px;animation:float 3s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-10px) rotate(4deg)}}
+.tools{display:flex;gap:8px;margin-top:12px;align-items:center}
+.tools button{flex:0 0 auto;border:0;background:#f6eee7;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;font-family:inherit;color:var(--ink)}
+.tools label{flex:1;font-size:13px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
+input[type=range]{width:100%;accent-color:var(--c)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.choice .btn{flex-direction:column;padding:16px 8px;font-size:16px;gap:4px;margin:0}
+.choice small{font-weight:500;font-size:12px;opacity:.85}
+.field{margin-top:12px}
+.field input[type=tel]{width:100%;font-size:22px;padding:14px 16px;border-radius:14px;border:2px solid #f0e2d6;font-family:inherit;letter-spacing:1px}
+.field input:focus{outline:none;border-color:var(--c)}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;line-height:1.45}
+.chk input{width:22px;height:22px;accent-color:var(--c);flex:0 0 auto;margin-top:1px}
+.terms{font-size:12px;color:var(--sub);background:#faf5f0;border-radius:12px;padding:10px 12px;margin-top:8px;line-height:1.55}
+.prizes{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;font-size:15px;margin-top:8px;align-items:center}
+.prizes .r{font-weight:800}.prizes .n{color:var(--sub);font-size:13px}
+.date{display:inline-block;background:#fff0e6;color:var(--c);font-weight:800;border-radius:10px;padding:3px 10px}
+.done{text-align:center}
+.done .big{font-size:60px;margin:6px 0}
+.err{color:#d23;font-size:14px;margin-top:10px;min-height:1em;text-align:center}
+.spin{width:46px;height:46px;border:5px solid #f3e2d4;border-top-color:var(--c);border-radius:50%;animation:sp 1s linear infinite;margin:20px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hide{display:none!important}
+.foot{text-align:center;color:#b9aca2;font-size:11px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="hd">
+  <span class="tbl" id="tblTag">테이블</span>
+  <h1 id="title">우리 아이 그림을<br>매장 화면에 띄워요!</h1>
+  <p class="lead" id="lead">그림을 찍어 올리면 테이블 태블릿 위를<br><b id="minTxt">20분</b> 동안 둥실둥실 떠다녀요 ✨</p>
+ </div>
+
+ <!-- 1. 사진 고르기 -->
+ <section id="stPick" class="card">
+  <button class="btn main" id="bCam"><span class="em">📷</span>그림 사진 찍기</button>
+  <button class="btn sub" id="bAlbum"><span class="em">🖼️</span>앨범에서 고르기</button>
+  <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
+  <input type="file" id="fAlbum" accept="image/*" class="hide">
+  <p class="terms" style="margin-top:14px">💡 흰 종이에 그린 그림을 <b>종이가 화면에 꽉 차게</b> 찍으면 배경이 깔끔하게 지워져요.</p>
+ </section>
+
+ <!-- 2. 처리 중 -->
+ <section id="stWork" class="card hide" style="text-align:center">
+  <div class="spin"></div><p class="lead">그림만 쏙 오려내는 중이에요…</p>
+ </section>
+
+ <!-- 3. 미리보기 + 선택 -->
+ <section id="stPrev" class="card hide">
+  <div class="prev"><img id="pImg" alt="오려낸 그림"></div>
+  <div class="tools">
+   <button id="bRot">↻ 돌리기</button>
+   <label>배경 지우기 강도<input type="range" id="rStr" min="0" max="100" value="50"></label>
+   <button id="bRe">다시 고르기</button>
+  </div>
+  <div class="choice">
+   <button class="btn main" id="bEntry"><span class="em">🎁</span>그림 응모하기<small>태블릿에도 떠다녀요</small></button>
+   <button class="btn sub" id="bFloat"><span class="em">✨</span>태블릿에 띄우기<small>응모 없이 띄우기만</small></button>
+  </div>
+  <div class="err" id="errPrev"></div>
+ </section>
+
+ <!-- 4. 응모 정보 -->
+ <section id="stEntry" class="card hide">
+  <h3 style="margin:0 0 4px">🎁 그림 응모하기</h3>
+  <p class="lead" style="font-size:14px"><span class="date" id="drawDate">-</span> 에 추첨해서 문자로 알려드려요</p>
+  <div class="prizes" id="prizeList"></div>
+  <div class="field"><input type="tel" id="iPhone" inputmode="numeric" placeholder="휴대폰 번호 (010-0000-0000)" maxlength="13" autocomplete="tel"></div>
+  <label class="chk"><input type="checkbox" id="cAgree"><span><b>[필수]</b> 개인정보 수집·이용에 동의합니다</span></label>
+  <div class="terms">수집 항목: 휴대폰 번호, 올린 그림 · 목적: 그림 응모 추첨 및 당첨 안내 · 보관: <span id="keepDays">추첨 후 90일</span> 뒤 삭제 · 동의하지 않으면 응모할 수 없지만 <b>태블릿에 띄우기</b>는 할 수 있어요.</div>
+  <button class="btn main" id="bSend" style="margin-top:14px">응모하고 태블릿에 띄우기</button>
+  <button class="btn ghost" id="bBack">← 뒤로</button>
+  <div class="err" id="errEntry"></div>
+ </section>
+
+ <!-- 5. 완료 -->
+ <section id="stDone" class="card done hide">
+  <div class="big">🎉</div>
+  <h2 style="margin:0 0 8px" id="doneTitle">태블릿에 떠올랐어요!</h2>
+  <p class="lead" id="doneMsg"></p>
+  <div class="prev" style="margin-top:14px;min-height:160px"><img id="dImg" alt=""></div>
+  <button class="btn sub" id="bMore" style="margin-top:14px">그림 하나 더 올리기</button>
+ </section>
+
+ <!-- 설정 오류 -->
+ <section id="stBad" class="card hide" style="text-align:center">
+  <div style="font-size:40px">🙏</div><p class="lead" id="badMsg">QR 코드를 다시 찍어주세요</p>
+ </section>
+
+ <div class="foot">사진 원본은 서버로 보내지 않고, 오려낸 그림만 전송돼요</div>
+</div>
+
+<script src="config.js"></script>
+<script src="cutout.js"></script>
+<script>
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const Q=new URLSearchParams(location.search);
+ const CFG=Object.assign({url:'',key:''},window.DRAW_CFG||{});
+ if(Q.get('u'))CFG.url=Q.get('u'); if(Q.get('k'))CFG.key=Q.get('k');
+ const STORE=(Q.get('s')||CFG.store||'').toLowerCase().trim();
+ const TABLE=(Q.get('t')||'').replace(/[^0-9A-Za-z가-힣-]/g,'').slice(0,10);
+ let info=null, file=null, rot=0, result=null, busy=false;
+
+ const steps=['stPick','stWork','stPrev','stEntry','stDone','stBad'];
+ function show(id){steps.forEach(s=>$(s).classList.toggle('hide',s!==id));window.scrollTo({top:0,behavior:'smooth'});}
+ function bad(msg){$('badMsg').textContent=msg;show('stBad');}
+
+ async function rpc(fn,args){
+  const h={'apikey':CFG.key,'Content-Type':'application/json'};
+  if(!/^sb_/.test(CFG.key))h['Authorization']='Bearer '+CFG.key;
+  const r=await fetch(CFG.url.replace(/\/+$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:h,body:JSON.stringify(args)});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null;}catch(e){}
+  if(!r.ok)throw new Error((j&&(j.message||j.hint))||('HTTP '+r.status));
+  return j;
+ }
+ const fmtDate=s=>{if(!s)return'-';const d=new Date(s+'T00:00:00');const w='일월화수목금토'[d.getDay()];return (d.getMonth()+1)+'월 '+d.getDate()+'일('+w+')';};
+
+ // ---------- 시작 ----------
+ $('tblTag').textContent=TABLE?TABLE+'번 테이블':'매장';
+ if(!CFG.url||!CFG.key){bad('서버 설정이 아직 안 됐어요. 직원에게 알려주세요');return;}
+ if(!STORE){bad('QR 코드를 다시 찍어주세요 (매장 정보 없음)');return;}
+ rpc('draw_info',{p_store:STORE}).then(j=>{
+  if(!j||!j.ok){bad('이 매장은 아직 준비 중이에요');return;}
+  if(j.enabled===false){bad('지금은 그림 이벤트가 쉬는 중이에요');return;}
+  info=j;
+  if(j.title)$('title').innerHTML=String(j.title).replace(/[<>&]/g,'')+'<br><span style="font-size:18px;color:var(--sub)">매장 화면에 우리 아이 그림을 띄워요!</span>';
+  $('minTxt').textContent=(j.float_minutes||20)+'분';
+  $('drawDate').textContent=fmtDate(j.draw_date);
+  $('prizeList').innerHTML=(j.prizes||[]).map(p=>`<span class="r">${esc(p.label)}</span><span>${esc(p.prize)}</span><span class="n">${p.count}명</span>`).join('');
+ }).catch(()=>{/* 오프라인이어도 사진 고르기는 가능, 전송 시 다시 시도 */});
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+ // ---------- 사진 ----------
+ $('bCam').onclick=()=>$('fCam').click();
+ $('bAlbum').onclick=()=>$('fAlbum').click();
+ $('fCam').onchange=$('fAlbum').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f){file=f;rot=0;$('rStr').value=50;process();}};
+ $('bRe').onclick=()=>{result=null;show('stPick');};
+ $('bRot').onclick=()=>{rot=(rot+90)%360;process();};
+ let strT=0;$('rStr').oninput=()=>{clearTimeout(strT);strT=setTimeout(process,350);};
+
+ let bitmap=null,bitmapOf=null;
+ async function process(){
+  if(!file)return;
+  show('stWork');$('errPrev').textContent='';
+  try{
+   if(bitmapOf!==file){bitmap=await PeliCutout.loadBitmap(file);bitmapOf=file;}
+   await new Promise(r=>setTimeout(r,30));
+   result=await PeliCutout.cutout(bitmap,{rotate:rot,strength:$('rStr').value/100});
+   $('pImg').src=result.dataUrl;show('stPrev');
+  }catch(e){alertErr(e.message||'사진을 처리하지 못했어요');show('stPick');}
+ }
+ function alertErr(m){const el=document.createElement('div');el.className='err';el.textContent=m;$('stPick').appendChild(el);setTimeout(()=>el.remove(),5000);}
+
+ // ---------- 보내기 ----------
+ $('bFloat').onclick=()=>send('float');
+ $('bEntry').onclick=()=>{show('stEntry');setTimeout(()=>$('iPhone').focus(),300);};
+ $('bBack').onclick=()=>show('stPrev');
+ $('iPhone').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,11);e.target.value=d.length>7?d.replace(/(\d{3})(\d{3,4})(\d{4})/,'$1-$2-$3'):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;};
+ $('bSend').onclick=()=>{
+  const ph=$('iPhone').value.replace(/\D/g,'');
+  if(!/^01[016789]\d{7,8}$/.test(ph)){$('errEntry').textContent='휴대폰 번호를 확인해 주세요';return;}
+  if(!$('cAgree').checked){$('errEntry').textContent='개인정보 수집·이용에 동의해 주세요';return;}
+  send('entry',ph);
+ };
+ const ERR={phone:'휴대폰 번호를 확인해 주세요',consent:'개인정보 수집·이용에 동의해 주세요',busy:'지금 그림이 많이 올라오고 있어요. 1분 뒤에 다시 해주세요',
+  image:'그림이 너무 커요. 다시 찍어주세요',closed:'지금은 그림 이벤트가 쉬는 중이에요',no_store:'매장 정보를 찾지 못했어요. QR을 다시 찍어주세요'};
+ async function send(kind,phone){
+  if(busy||!result)return;busy=true;
+  const errEl=kind==='entry'?$('errEntry'):$('errPrev');errEl.textContent='';
+  const btns=[$('bSend'),$('bFloat'),$('bEntry')];btns.forEach(b=>b.disabled=true);
+  try{
+   const j=await rpc('draw_submit',{p_store:STORE,p_table:TABLE,p_kind:kind,p_image:result.dataUrl,p_phone:phone||null,p_consent:kind==='entry'&&$('cAgree').checked});
+   if(!j||!j.ok){
+    if(j&&j.err==='dup')errEl.textContent=`이번 회차는 한 번호로 ${j.max||3}번까지 응모할 수 있어요. 태블릿에 띄우기는 계속 돼요!`;
+    else errEl.textContent=ERR[j&&j.err]||'보내지 못했어요. 다시 시도해 주세요';
+    return;
+   }
+   const min=j.float_minutes||20;
+   $('dImg').src=result.dataUrl;
+   if(kind==='entry'){
+    $('doneTitle').textContent='응모 완료! 태블릿에 떠올랐어요';
+    $('doneMsg').innerHTML=`<span class="date">${fmtDate(j.draw_date)}</span> 추첨 후 당첨되면 문자로 알려드려요.<br>그림은 ${min}분 동안 태블릿 위를 떠다녀요 🎈`;
+   }else{
+    $('doneTitle').textContent='태블릿에 떠올랐어요!';
+    $('doneMsg').innerHTML=`${TABLE?esc(TABLE)+'번 ':''}테이블 태블릿을 보세요 👀<br>${min}분 동안 둥실둥실 떠다녀요 🎈`;
+   }
+   show('stDone');
+  }catch(e){errEl.textContent='인터넷 연결을 확인하고 다시 시도해 주세요';}
+  finally{busy=false;btns.forEach(b=>b.disabled=false);}
+ }
+ $('bMore').onclick=()=>{result=null;file=null;$('iPhone').value='';$('cAgree').checked=false;show('stPick');};
+})();
+</script>
+</body>
+</html>

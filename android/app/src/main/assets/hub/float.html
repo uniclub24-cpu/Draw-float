@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>float</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important;
+ font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;pointer-events:none;user-select:none}
+#stage{position:fixed;inset:0}
+.sp{position:absolute;left:0;top:0;will-change:transform,opacity;opacity:0;transition:opacity 1.2s}
+.sp.on{opacity:1}
+.sp .art{display:block;will-change:transform;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25))}
+.sp .bub{position:absolute;left:50%;bottom:100%;transform:translate(-50%,6px) scale(.6);opacity:0;
+ background:#fff;color:#333;border-radius:10px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;
+ box-shadow:0 2px 6px rgba(0,0,0,.18);transition:opacity .35s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+.sp .bub:after{content:"";position:absolute;left:50%;top:100%;margin-left:-4px;border:4px solid transparent;border-top-color:#fff}
+.sp .bub.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.sp .tag{position:absolute;left:50%;top:100%;transform:translate(-50%,2px);white-space:nowrap;
+ background:rgba(255,107,74,.95);color:#fff;border-radius:99px;padding:2px 8px;font-size:11px;font-weight:800;
+ box-shadow:0 2px 6px rgba(0,0,0,.2)}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="common.js"></script>
+<script>
+(function(){
+ 'use strict';
+ const stage=document.getElementById('stage');
+ const Q=new URLSearchParams(location.search);
+ const DEMO=Q.has('demo');                 // 브라우저 미리보기용
+ const sprites=new Map();                  // id → sprite
+ let cfg={bubbles:['Hi','안녕','고마워'],size:'normal',draw_date:null};
+ let W=innerWidth,H=innerHeight;
+ addEventListener('resize',()=>{W=innerWidth;H=innerHeight;sprites.forEach(s=>fit(s));});
+
+ const SIZE={small:.13,normal:.17,large:.22};
+ const rnd=(a,b)=>a+Math.random()*(b-a);
+ const md=s=>{if(!s)return'';const d=new Date(s+'T00:00:00');return (d.getMonth()+1)+'/'+d.getDate();};
+
+ function fit(s){
+  const base=Math.min(W,H)*(SIZE[cfg.size]||SIZE.normal);
+  const k=base/Math.max(s.iw,s.ih);
+  s.w=Math.round(s.iw*k);s.h=Math.round(s.ih*k);
+  s.img.style.width=s.w+'px';s.img.style.height=s.h+'px';
+  s.el.style.width=s.w+'px';s.el.style.height=s.h+'px';
+ }
+
+ function add(it){
+  const el=document.createElement('div');el.className='sp';
+  const img=new Image();img.className='art';img.src=it.image;
+  const bub=document.createElement('div');bub.className='bub';
+  el.appendChild(img);el.appendChild(bub);
+  let tag=null;
+  if(it.kind==='entry'&&cfg.draw_date){tag=document.createElement('div');tag.className='tag';tag.textContent='🎁 '+md(cfg.draw_date)+' 추첨';el.appendChild(tag);}
+  const s={id:it.id,el,img,bub,tag,kind:it.kind,until:new Date(it.float_until).getTime(),iw:1,ih:1,w:80,h:80,
+   x:0,y:0,vx:0,vy:0,a:rnd(-20,20),va:rnd(10,22)*(Math.random()<.5?-1:1),ph:rnd(0,6.28),born:performance.now(),
+   nextBub:performance.now()+rnd(1500,4000),bubOff:0,dying:false};
+  img.onload=()=>{
+   s.iw=img.naturalWidth||1;s.ih=img.naturalHeight||1;fit(s);
+   // 화면 가장자리 아무 곳에서 들어와서 안쪽으로
+   s.x=rnd(0,Math.max(1,W-s.w));s.y=rnd(0,Math.max(1,H-s.h));
+   const sp=rnd(35,60)*Math.min(W,H)/800,ang=rnd(0,Math.PI*2);s.vx=Math.cos(ang)*sp;s.vy=Math.sin(ang)*sp;
+   stage.appendChild(el);requestAnimationFrame(()=>el.classList.add('on'));
+  };
+  sprites.set(it.id,s);
+  // 응모 그림은 태블릿 갤러리에도 저장 (Pictures/DrawFloat)
+  if(it.kind==='entry'&&DF.N&&DF.N.saveImage){
+   const saved=DF.store.json('saved',[]);
+   if(saved.indexOf(it.id)<0){
+    const d=new Date(it.created_at||Date.now()),z=n=>String(n).padStart(2,'0');
+    const name=d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'_T'+(it.table_no||'-')+'_#'+it.id;
+    try{if(DF.N.saveImage(it.image,name)){saved.push(it.id);DF.store.setJson('saved',saved.slice(-500));}}catch(e){}
+   }
+  }
+ }
+ function remove(s){
+  if(s.dying)return;s.dying=true;s.el.classList.remove('on');
+  setTimeout(()=>{s.el.remove();sprites.delete(s.id);},1300);
+ }
+
+ // ---------- 움직임: 둥실둥실 떠다니며 천천히 회전, 벽에 닿으면 튕김 ----------
+ let last=performance.now();
+ function tick(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  const now=Date.now();
+  sprites.forEach(s=>{
+   if(!s.el.isConnected&&!s.dying)return;
+   s.x+=s.vx*dt;s.y+=s.vy*dt;
+   const bob=Math.sin(t/900+s.ph)*6;
+   if(s.x<0){s.x=0;s.vx=Math.abs(s.vx);} if(s.x>W-s.w){s.x=W-s.w;s.vx=-Math.abs(s.vx);}
+   if(s.y<14){s.y=14;s.vy=Math.abs(s.vy);} if(s.y>H-s.h-18){s.y=H-s.h-18;s.vy=-Math.abs(s.vy);}
+   s.a+=s.va*dt;
+   // 새로 들어온 그림은 톡 튀어나옴
+   const age=(t-s.born)/1000,pop=age<.7?(1+Math.sin(age/.7*Math.PI)*.25)*Math.min(1,age/.25):1;
+   s.el.style.transform=`translate3d(${s.x.toFixed(1)}px,${(s.y+bob).toFixed(1)}px,0)`;
+   s.img.style.transform=`rotate(${s.a.toFixed(1)}deg) scale(${pop.toFixed(3)})`;
+   // 말풍선: 잠깐 떴다 사라짐
+   if(!s.dying&&t>s.nextBub){
+    const list=(cfg.bubbles&&cfg.bubbles.length)?cfg.bubbles:['Hi','안녕','고마워'];
+    s.bub.textContent=list[Math.floor(Math.random()*list.length)];
+    s.bub.classList.add('show');s.bubOff=t+2200;s.nextBub=t+rnd(7000,14000);
+   }
+   if(s.bubOff&&t>s.bubOff){s.bub.classList.remove('show');s.bubOff=0;}
+   if(!s.dying&&s.until&&now>s.until)remove(s);
+  });
+  // 그림끼리 너무 겹치면 살짝 밀어내기
+  const arr=[...sprites.values()];
+  for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++){
+   const a=arr[i],b=arr[j],dx=(b.x+b.w/2)-(a.x+a.w/2),dy=(b.y+b.h/2)-(a.y+a.h/2),d=Math.hypot(dx,dy)||1,m=(a.w+b.w)*.42;
+   if(d<m){const f=(m-d)/m*120*dt;a.vx-=dx/d*f;a.vy-=dy/d*f;b.vx+=dx/d*f;b.vy+=dy/d*f;}
+  }
+  arr.forEach(s=>{
+   // 천천히 방향이 바뀌도록 살짝 흔들고, 너무 느리거나 빠르면 맞춤
+   const turn=Math.sin(t/2300+s.ph*3)*.35*dt,c=Math.cos(turn),sn=Math.sin(turn),vx=s.vx*c-s.vy*sn;s.vy=s.vx*sn+s.vy*c;s.vx=vx;
+   if(Math.abs(s.vx)<8*Math.min(W,H)/800)s.vx+=(s.vx<0?-1:1)*20*dt;
+   const sp=Math.hypot(s.vx,s.vy),k=Math.min(W,H)/800,mx=75*k,mn=30*k;
+   if(sp>mx){s.vx*=mx/sp;s.vy*=mx/sp;}else if(sp<mn&&sp>0){s.vx*=mn/sp;s.vy*=mn/sp;}});
+  requestAnimationFrame(tick);
+ }
+ requestAnimationFrame(tick);
+
+ // ---------- 서버에서 지금 떠야 할 그림 가져오기 ----------
+ let wait=3000;
+ async function poll(){
+  try{
+   if(DEMO)return;
+   if(!DF.ready()){wait=10000;return;}
+   const have=[...sprites.values()].filter(s=>!s.dying&&s.id>0).map(s=>s.id);
+   const j=await DF.rpc('draw_feed',{p_store:DF.conn().store,p_have:have});
+   if(j&&j.cfg){const c=j.cfg;cfg={bubbles:c.bubbles||cfg.bubbles,size:c.size||'normal',draw_date:c.draw_date||null};}
+   const act=new Set(j.active||[]);
+   sprites.forEach(s=>{if(s.id>0&&!act.has(s.id))remove(s);});
+   // 서버 시계 기준으로 남은 시간 맞추기
+   const skew=j.now?Date.now()-new Date(j.now).getTime():0;
+   (j.items||[]).forEach(it=>{if(!sprites.has(it.id)){it.float_until=new Date(new Date(it.float_until).getTime()+skew).toISOString();add(it);}});
+   wait=3000;
+  }catch(e){wait=Math.min(20000,wait*1.6);}
+  finally{setTimeout(poll,wait);}
+ }
+ poll();
+
+ // 브라우저 미리보기 / 허브의 '테스트 그림 띄우기'
+ window.demoAdd=function(img,kind,table,date){
+  if(date)cfg.draw_date=date;
+  const id=-Date.now()-Math.floor(Math.random()*1000);
+  add({id,image:img,kind:kind||'float',table_no:table||'',float_until:new Date(Date.now()+60000).toISOString()});
+ };
+})();
+</script>
+</body>
+</html>

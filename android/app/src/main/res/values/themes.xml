@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Draw" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/draw_bg</item>
+        <item name="android:statusBarColor">#FFFF6B4A</item>
+    </style>
+    <color name="draw_bg">#FFFFF8F0</color>
+</resources>
