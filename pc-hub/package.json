@@ -1,7 +1,7 @@
 {
   "name": "drawfloat-hub",
   "productName": "DrawFloat Hub",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "DrawFloat 관제 허브 (PC/Windows) — 로그인, 응모 내역, 추첨, QR, 테이블 관리, 화면 캡처",
   "main": "main.js",
   "author": "Peli",
