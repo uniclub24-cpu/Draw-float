@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>DrawFloat Pet 설정</title>
+<style>
+ body{margin:0;font-family:"Malgun Gothic","Noto Sans KR",-apple-system,sans-serif;background:#fff8f0;color:#2a211c;padding:22px}
+ h2{margin:0 0 2px;font-size:19px} p{margin:0 0 16px;color:#6f645d;font-size:13px;line-height:1.6}
+ label{display:block;font-size:13px;color:#6f645d;font-weight:700;margin:12px 0 5px}
+ input{width:100%;font-size:15px;padding:10px 12px;border:2px solid #f3e3d8;border-radius:11px;box-sizing:border-box;font-family:inherit}
+ input.big{font-size:24px;font-weight:900;text-align:center;letter-spacing:2px}
+ .btn{width:100%;border:0;border-radius:13px;padding:13px;font-size:15px;font-weight:800;margin-top:16px;cursor:pointer;
+  background:linear-gradient(135deg,#ff7a59,#ffa25f);color:#fff}
+ .msg{font-size:13px;margin-top:10px;min-height:1em;color:#d9363e}.msg.ok{color:#22a861}
+ details{margin-top:8px;font-size:12px;color:#8a7e76}
+</style>
+</head>
+<body>
+ <h2>🐣 바탕화면 펫 설정</h2>
+ <p>관제 허브와 같은 매장·공개키를 넣고, 이 PC가 쓸 테이블 번호를 정하세요.</p>
+ <label>이 PC의 테이블 번호</label>
+ <input class="big" id="iTable" inputmode="numeric" placeholder="예: 5" maxlength="10">
+ <label>매장 이름표 (관제 허브와 같게)</label>
+ <input id="iStore" placeholder="예: goun" autocapitalize="off">
+ <label>공개 키 (anon 또는 sb_publishable_…)</label>
+ <input id="iKey" placeholder="공개 키" autocapitalize="off">
+ <details><summary>서버 주소 (보통 그대로)</summary><input id="iUrl" style="margin-top:8px"></details>
+ <button class="btn" id="bSave">저장하고 띄우기</button>
+ <div class="msg" id="msg"></div>
+<script>
+var $=function(id){return document.getElementById(id);};
+var DEF_URL='https://zxehyxjjiruxgqkthotn.supabase.co';
+window.pet.getConfig().then(function(c){c=c||{};$('iTable').value=c.table||'';$('iStore').value=c.store||'';$('iKey').value=c.key||'';$('iUrl').value=c.url||DEF_URL;});
+$('bSave').onclick=async function(){
+ var t=($('iTable').value||'').replace(/[^0-9A-Za-z가-힣-]/g,'').slice(0,10);
+ var st=($('iStore').value||'').trim().toLowerCase(),k=($('iKey').value||'').trim(),u=($('iUrl').value||'').trim()||DEF_URL;
+ var m=$('msg');m.className='msg';
+ if(!t){m.textContent='테이블 번호를 넣어주세요';return;}
+ if(!/^[a-z0-9_-]{2,30}$/.test(st)){m.textContent='매장 이름표를 확인해 주세요 (영문 소문자·숫자)';return;}
+ if(!k){m.textContent='공개 키를 넣어주세요';return;}
+ try{
+  var h={'apikey':k,'Content-Type':'application/json'};if(!/^sb_/.test(k))h['Authorization']='Bearer '+k;
+  var r=await fetch(u.replace(/\/+$/,'')+'/rest/v1/rpc/draw_info',{method:'POST',headers:h,body:JSON.stringify({p_store:st})});
+  var i=await r.json();if(!r.ok||!i||!i.ok){m.textContent='서버에 이 매장이 없어요. 관제 허브에서 먼저 설정을 저장하세요';return;}
+ }catch(e){m.textContent='서버 연결 실패: '+e.message;return;}
+ m.className='msg ok';m.textContent='저장했어요!';
+ window.pet.saveConfig({url:u,key:k,store:st,table:t});
+};
+</script>
+</body>
+</html>

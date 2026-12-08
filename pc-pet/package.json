@@ -1,0 +1,40 @@
+{
+  "name": "drawfloat-pet",
+  "productName": "DrawFloat Pet",
+  "version": "1.0.0",
+  "description": "아이 손그림이 바탕화면 위를 떠다니는 데스크톱 펫 (트레이 실행/종료, 클릭 투과 오버레이)",
+  "main": "main.js",
+  "author": "Peli",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "makeicon": "node make-icon.js",
+    "dist": "npm run makeicon && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "png-to-ico": "^2.1.8"
+  },
+  "build": {
+    "appId": "com.peli.drawfloat.pet",
+    "productName": "DrawFloat Pet",
+    "files": ["main.js", "preload.js", "overlay.html", "config.html", "assets/**/*"],
+    "directories": { "output": "release" },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "DrawFloat Pet"
+    },
+    "portable": { "artifactName": "DrawFloatPet-portable-${version}.exe" }
+  }
+}
