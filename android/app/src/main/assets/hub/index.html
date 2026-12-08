@@ -236,6 +236,8 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+z(d.getMonth()+1)
 const addDays=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());};
 const phoneFmt=p=>p?p.replace(/(\d{3})(\d{3,4})(\d{4})/,'$1-$2-$3'):'';
 let tt=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200);}
+function extOf(u){return /^data:image\/(webp|jpeg|jpg)/.test(u||'')?(u.slice(11).split(';')[0].replace('jpeg','jpg')):'png';}
+function dl(dataUrl,name){const l=document.createElement('a');l.href=dataUrl;l.download=name+'.'+extOf(dataUrl);l.click();}
 function msg(id,m,ok){const e=$(id);e.textContent=m||'';e.className='msg '+(m?(ok?'ok':'err'):'');}
 const RANK_LABEL={grand:'대상',gold:'금상',silver:'은상',bronze:'동상'};
 
@@ -344,14 +346,14 @@ $('lBox').onclick=async ev=>{
   if(a==='show'){await DF.rpc('draw_admin_float',{p_id:id,p_show:true,p_minutes:(CFG&&CFG.float_minutes)||20},true);toast('다시 띄웠어요');}
   if(a==='del'){if(!confirm('#'+id+' 그림과 응모 정보를 지울까요? 되돌릴 수 없어요'))return;await DF.rpc('draw_admin_delete',{p_id:id},true);toast('지웠어요');}
   if(a==='save'){const d=new Date(e.created_at);const name=d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'_T'+(e.table_no||'-')+'_#'+e.id;
-   if(N){toast(N.saveImage(e.image,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{const l=document.createElement('a');l.href=e.image;l.download=name+'.png';l.click();}return;}
+   if(N){toast(N.saveImage(e.image,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{dl(e.image,name);toast('다운로드 폴더에 저장했어요');}return;}
   loadList();
  }catch(err){msg('lMsg',err.message);}
 };
 $('lImgs').onclick=()=>{
  const xs=LIST.filter(e=>e.image);if(!xs.length){toast('먼저 목록을 불러와 주세요');return;}
  let ok=0;xs.forEach(e=>{const d=new Date(e.created_at);const name=d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'_T'+(e.table_no||'-')+'_#'+e.id+(e.phone?'_'+e.phone.slice(-4):'');
-  if(N){if(N.saveImage(e.image,name))ok++;}else{const l=document.createElement('a');l.href=e.image;l.download=name+'.png';l.click();ok++;}});
+  if(N){if(N.saveImage(e.image,name))ok++;}else{dl(e.image,name);ok++;}});
  toast(`그림 ${ok}개를 ${N?'갤러리 DrawFloat 폴더에':''} 저장했어요`);
 };
 $('lCsv').onclick=()=>{
@@ -519,7 +521,7 @@ function showSnap(tno,img,at){
   <img src="${img}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff8f0">
   <div class="row" style="margin-top:10px"><button class="btn" id="snapSave">이미지 저장</button><button class="btn" id="snapAgain">다시 찍기</button></div>`);
  $('snapSave').onclick=()=>{const name='테이블'+tno+'_'+new Date(at).toISOString().slice(0,16).replace(/[:T]/g,'')+'_화면';
-  if(N){toast(N.saveImage(img,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{const l=document.createElement('a');l.href=img;l.download=name+'.png';l.click();}};
+  if(N){toast(N.saveImage(img,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{dl(img,name);toast('다운로드 폴더에 저장했어요');}};
  $('snapAgain').onclick=()=>snapRequest(tno);
 }
 window.closeSnap=()=>$('snapM')&&$('snapM').classList.remove('on');

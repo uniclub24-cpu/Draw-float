@@ -1,0 +1,48 @@
+name: Build PC Hub (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pc-hub/**'
+      - 'android/app/src/main/assets/hub/**'
+      - '.github/workflows/hub-pc.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc-hub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sync hub assets (단일 소스 유지)
+        shell: bash
+        run: cp -f ../android/app/src/main/assets/hub/index.html ../android/app/src/main/assets/hub/common.js ../android/app/src/main/assets/hub/qrcode.js web/
+      - name: Install deps
+        run: npm install --no-audit --no-fund
+      - name: Make icon
+        run: node make-icon.js
+      - name: Build Windows app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish never
+      - name: Read version
+        id: ver
+        shell: bash
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: hubpc-v${{ steps.ver.outputs.v }}
+          name: DrawFloat Hub (PC) v${{ steps.ver.outputs.v }}
+          files: |
+            pc-hub/release/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
