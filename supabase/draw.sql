@@ -159,7 +159,9 @@ end $$;
 --  태블릿 플로팅 화면 — 지금 떠 있어야 할 그림 목록
 --  p_have: 태블릿이 이미 가지고 있는 그림 id (이미지는 새 것만 내려받음)
 -- =====================================================================
-create or replace function public.draw_feed(p_store text, p_have bigint[] default '{}') returns jsonb
+drop function if exists public.draw_feed(text, bigint[]);
+--  p_table: 이 태블릿의 테이블 번호. 비우면(null) 매장 전체 그림.
+create or replace function public.draw_feed(p_store text, p_have bigint[] default '{}', p_table text default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare c jsonb;
 begin
@@ -168,11 +170,13 @@ begin
     'now', now(),
     'cfg', jsonb_build_object('draw_date', c->'draw_date', 'bubbles', c->'bubbles', 'size', c->'size'),
     'active', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from public.draw_entries
-                where store = p_store and not hidden and float_until > now()),
+                where store = p_store and not hidden and float_until > now()
+                  and (nullif(p_table, '') is null or table_no = p_table)),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'table_no', table_no, 'kind', kind,
                          'image', image, 'float_until', float_until, 'created_at', created_at) order by id), '[]'::jsonb)
               from (select * from public.draw_entries
                      where store = p_store and not hidden and float_until > now()
+                       and (nullif(p_table, '') is null or table_no = p_table)
                        and not (id = any(coalesce(p_have, '{}')))
                      order by id desc limit 12) x)
   );
@@ -296,7 +300,7 @@ end $$;
 revoke all on function public.draw_cfg(text), public.draw_need_admin() from public, anon, authenticated;
 grant execute on function public.draw_info(text) to anon, authenticated;
 grant execute on function public.draw_submit(text, text, text, text, text, boolean) to anon, authenticated;
-grant execute on function public.draw_feed(text, bigint[]) to anon, authenticated;
+grant execute on function public.draw_feed(text, bigint[], text) to anon, authenticated;
 grant execute on function public.draw_is_admin() to authenticated;
 grant execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),

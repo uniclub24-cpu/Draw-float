@@ -18,6 +18,7 @@
       url: (c.url || DEF_URL).trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, ''),
       key: (c.key || '').trim(),
       store: (c.store || '').trim().toLowerCase(),
+      table: (c.table || '').toString().trim(),
       web: (c.web || DEF_WEB).trim(),
       qrKey: c.qrKey !== false
     };

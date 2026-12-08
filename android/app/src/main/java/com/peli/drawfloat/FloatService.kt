@@ -162,6 +162,7 @@ class FloatService : Service() {
                 var next = 3000L
                 try {
                     val body = JSONObject().put("p_store", conn.store).put("p_have", JSONArray(have))
+                    if (conn.table.isNotEmpty()) body.put("p_table", conn.table)
                     val res = rpc(conn, "draw_feed", body)
                     ui.post { applyFeed(res) }
                 } catch (_: Exception) {
@@ -173,7 +174,7 @@ class FloatService : Service() {
         }
     }
 
-    private data class Conn(val url: String, val key: String, val store: String)
+    private data class Conn(val url: String, val key: String, val store: String, val table: String)
 
     private fun readConn(): Conn? {
         val raw = Native.sp(this).getString("js_conn", null) ?: return null
@@ -182,7 +183,8 @@ class FloatService : Service() {
             val url = j.optString("url", "").ifEmpty { DEF_URL }.trim().trimEnd('/').removeSuffix("/rest/v1")
             val key = j.optString("key", "").trim()
             val store = j.optString("store", "").trim().lowercase()
-            if (key.isEmpty() || store.isEmpty()) null else Conn(url, key, store)
+            val table = j.optString("table", "").trim()
+            if (key.isEmpty() || store.isEmpty()) null else Conn(url, key, store, table)
         } catch (_: Exception) { null }
     }
 
@@ -227,11 +229,14 @@ class FloatService : Service() {
             val kind = it.optString("kind")
             io.execute {
                 val bmp = decode(img) ?: return@execute
-                if (kind == "entry") saveEntry(id, img, it.optString("table_no"), it.optString("created_at"))
+                if (kind == "entry" && isStaffTablet()) saveEntry(id, img, it.optString("table_no"), it.optString("created_at"))
                 ui.post { if (running && !sprites.containsKey(id)) addSprite(id, bmp, kind == "entry", until) }
             }
         }
     }
+
+    /** 관리자 로그인한 태블릿(카운터용)만 응모 그림을 갤러리에 저장 */
+    private fun isStaffTablet(): Boolean = (Native.sp(this).getString("js_sess", null) ?: "").contains("token")
 
     private fun decode(dataUrl: String): Bitmap? = try {
         val b = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT)
