@@ -198,6 +198,12 @@ async function sendSnap(){
   await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url});
  }catch(e){}
 }
+// ---- URL 파라미터로 설정 미리 넣기 (런처용: ?s=매장&k=공개키&t=테이블&u=서버) ----
+(function(){try{var q=new URLSearchParams(location.search);
+ var s=q.get('s'),k=q.get('k'),t=q.get('t'),u=q.get('u');
+ if(s||k||t||u){var c=conn();store.set('conn',JSON.stringify({
+  url:(u||c.url||DEF_URL),key:(k||c.key||''),store:((s||c.storeId)||'').toLowerCase(),table:((t||c.table)||'').toString()}));}
+}catch(e){}})();
 poll();
 if(!ready())openSetup();
 })();
