@@ -128,12 +128,27 @@ async function poll(){
  }catch(e){pollWait=Math.min(20000,pollWait*1.6);}
  setTimeout(poll,pollWait);
 }
+var SNAP_MAX=1750000; // draw_snap_put 한도(base64 1.8M) 아래로
+function shrink(dataUrl,maxW){return new Promise(function(ok){var im=new Image();im.onload=function(){
+  // 한도 넘으면 폭·품질을 단계적으로 낮춰 다시 인코딩
+  var tries=[[maxW,0.72],[1280,0.65],[1024,0.6],[800,0.5]];
+  for(var i=0;i<tries.length;i++){
+   var mw=tries[i][0],q=tries[i][1],sc=Math.min(1,mw/im.width),ow=Math.round(im.width*sc),oh=Math.round(im.height*sc);
+   var o=document.createElement('canvas');o.width=ow;o.height=oh;var og=o.getContext('2d');og.drawImage(im,0,0,ow,oh);
+   var u=o.toDataURL('image/webp',q);if(u.indexOf('image/webp')<0)u=o.toDataURL('image/jpeg',q);
+   if(u.length<=SNAP_MAX||i===tries.length-1){ok(u);return;}
+  }
+ };im.onerror=function(){ok(null);};im.src=dataUrl;});}
 async function sendSnap(){
  try{
-  var scale=Math.min(1,900/cv.width),ow=Math.round(cv.width*scale),oh=Math.round(cv.height*scale);
-  var o=document.createElement('canvas');o.width=ow;o.height=oh;var og=o.getContext('2d');
-  og.fillStyle='#fff8f0';og.fillRect(0,0,ow,oh);og.drawImage(cv,0,0,ow,oh);
-  var url=o.toDataURL('image/webp',0.8);if(url.indexOf('image/webp')<0)url=o.toDataURL('image/jpeg',0.8);
+  var url=null;
+  // 1순위: 전체 화면(바탕화면+다른 앱+펫) 표준 캡처
+  if(window.pet&&window.pet.captureScreen){var full=await window.pet.captureScreen();if(full)url=await shrink(full,1366);}
+  // 폴백: 펫 레이어만 (캡처 실패 시)
+  if(!url){var scale=Math.min(1,900/cv.width),ow=Math.round(cv.width*scale),oh=Math.round(cv.height*scale);
+   var o=document.createElement('canvas');o.width=ow;o.height=oh;var og=o.getContext('2d');
+   og.fillStyle='#fff8f0';og.fillRect(0,0,ow,oh);og.drawImage(cv,0,0,ow,oh);
+   url=o.toDataURL('image/webp',0.8);if(url.indexOf('image/webp')<0)url=o.toDataURL('image/jpeg',0.8);}
   await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url});
  }catch(e){}
 }

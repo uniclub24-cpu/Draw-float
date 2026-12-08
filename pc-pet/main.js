@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -43,6 +43,18 @@ ipcMain.on('pet-hover', (_e, over) => {
   if (!overlay) return;
   if (over && !interactive) { interactive = true; overlay.setIgnoreMouseEvents(false); }
   else if (!over && interactive) { interactive = false; overlay.setIgnoreMouseEvents(true, { forward: true }); }
+});
+// 전체 화면 캡처 (표준 API: desktopCapturer). 바탕화면·다른 앱 + 펫까지 합성된 화면이 그대로 찍힘.
+ipcMain.handle('capture-screen', async () => {
+  try {
+    const disp = screen.getPrimaryDisplay();
+    const sf = disp.scaleFactor || 1;
+    const w = Math.round(disp.size.width * sf), h = Math.round(disp.size.height * sf);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } });
+    let src = sources.find(s => String(s.display_id) === String(disp.id)) || sources[0];
+    if (!src || src.thumbnail.isEmpty()) return null;
+    return src.thumbnail.toDataURL();
+  } catch (e) { return null; }
 });
 ipcMain.handle('get-config', () => loadCfg());
 ipcMain.on('save-config', (_e, c) => {
