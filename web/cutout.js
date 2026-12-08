@@ -79,8 +79,7 @@
   }
 
   /**
-   * opts.mode     : 'character'(기본, AnimatedDrawings 방식 캐릭터 누끼) | 'paper'(흰 배경만 지우기)
-   * opts.keepAll  : character 모드에서 떨어진 다른 그림 조각도 남기기
+   * opts.mode     : 'auto'(기본: 흰 배경 제거 + AnimatedDrawings 실루엣으로 잡티 제거 + 흰 비율 40%↑ 부분 잘라냄) | 'paper'
    * opts.strength : 0~1 (기본 0.5) — 클수록 연한 선까지 더 많이 지움
    * opts.rotate   : 0/90/180/270
    * opts.outline  : 흰 테두리 두께(px, 결과 크기 기준) 기본 5, 0이면 없음
@@ -152,9 +151,9 @@
       px0 = c.x0 * CS; py0 = c.y0 * CS; px1 = Math.min(W, (c.x1 + 1) * CS); py1 = Math.min(H, (c.y1 + 1) * CS);
     }
 
-    const mode = opts.mode === 'paper' ? 'paper' : 'character';
+    const mode = opts.mode === 'paper' ? 'paper' : 'auto';
     let A = null, bx0 = W, by0 = H, bx1 = -1, by1 = -1, cover = 0;
-    if (mode === 'paper') {
+    {
     // ---- 2) 조명 지도: 종이 칸의 밝기를 퍼뜨리고 부드럽게 ----
     const bgCell = new Float32Array(gw * gh);
     {
@@ -234,7 +233,9 @@
       if (!near[p]) { A[p] = 0; continue; }
       if (A[p] > 0.05) { cover++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
     }
-    } else {
+    if (bx1 < 0) throw new Error('그림을 찾지 못했어요. 그림이 화면에 크게 나오게 다시 찍어주세요');
+    }
+    if (mode !== 'paper') {
       // ===== 캐릭터 누끼: Meta AnimatedDrawings(MIT)의 segment() 방식을 그대로 옮김 =====
       //  ① 각 픽셀 RGB 중 가장 어두운 값  ② 가우시안 적응형 이진화(블록 115, C 8) 후 반전
       //  ③ 닫기(3×3, 2회) → 팽창(3×3, 2회)  ④ 사진 테두리에서 flood fill → 바깥만 배경, 캐릭터 안쪽 흰 부분은 채움
@@ -283,17 +284,23 @@
       let big = 0;
       for (let k = 1; k <= cc2.n; k++) if (!big || cc2.info[k].size > cc2.info[big].size) big = k;
       if (!big || cc2.info[big].size < N * 0.002) throw new Error('그림을 찾지 못했어요. 그림이 화면에 크게 나오게 다시 찍어주세요');
-      const keepAll = !!opts.keepAll, minPart = cc2.info[big].size * 0.15;
-      A = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        const l = cc2.lab[i];
-        if (l && (l === big || (keepAll && cc2.info[l].size >= minPart))) A[i] = 1;
-      }
-      // 가장자리 1px 부드럽게
-      const Ab = boxBlur(A, W, H, 1);
+      // 흰 배경은 무조건 제거(A = 흰 종이 제거 결과), 캐릭터 실루엣 밖 잡티도 제거.
+      // 색 밀도가 높은 곳(주변 흰 비율 40% 미만)은 크레파스 틈 같은 작은 흰 점을 메워 단단하게,
+      // 흰 비율 40% 이상인 곳의 흰 부분은 그대로 잘라냄.
+      const minPart = cc2.info[big].size * 0.08;
+      const S = new Float32Array(N);
+      for (let i = 0; i < N; i++) { const l = cc2.lab[i]; if (l && cc2.info[l].size >= minPart) S[i] = 1; }
+      const ink = new Float32Array(N);
+      for (let i = 0; i < N; i++) ink[i] = S[i] ? Math.min(1, A[i] / 0.9) : 0;
+      const rad = Math.max(4, Math.round(Math.max(W, H) * 0.012));
+      const dens = boxBlur(ink, W, H, rad);
+      bx0 = W; by0 = H; bx1 = -1; by1 = -1; cover = 0;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const p = y * W + x; A[p] = Math.min(1, Ab[p] * 1.4) * (A[p] ? 1 : Ab[p] > 0.6 ? 1 : 0);
-        if (A[p] > 0.05) { cover++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+        const p = y * W + x;
+        let a = S[p] ? A[p] : 0;
+        if (S[p] && dens[p] >= 0.6) a = Math.max(a, Math.min(1, (dens[p] - 0.6) / 0.1));
+        A[p] = a;
+        if (a > 0.05) { cover++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
       }
     }
     if (bx1 < 0) throw new Error('그림을 찾지 못했어요. 그림이 화면에 크게 나오게 다시 찍어주세요');
@@ -306,7 +313,7 @@
 
     // ---- 5) 잘라내고, 줄이고, 흰 테두리 ----
     const outMax = opts.outSize || 560;
-    const outline = opts.outline == null ? (mode === 'paper' ? 5 : 3) : opts.outline;
+    const outline = opts.outline == null ? 5 : opts.outline;
     const cw = bx1 - bx0 + 1, ch = by1 - by0 + 1;
     const sc = Math.min(1, (outMax - outline * 2 - 4) / Math.max(cw, ch));
     const ow = Math.max(1, Math.round(cw * sc)), oh = Math.max(1, Math.round(ch * sc));
