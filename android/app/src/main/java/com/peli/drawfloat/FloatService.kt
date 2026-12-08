@@ -638,7 +638,10 @@ class FloatService : Service() {
                     val bos = ByteArrayOutputStream()
                     out.compress(Bitmap.CompressFormat.WEBP, 80, bos)
                     val url = "data:image/webp;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
-                    val body = JSONObject().put("p_store", conn.store).put("p_table", conn.table).put("p_image", url)
+                    val sp = getSharedPreferences("drawfloat", MODE_PRIVATE)
+                    var did = sp.getString("dev", null)
+                    if (did == null) { did = "AND-" + (1000..9999).random(); sp.edit().putString("dev", did).apply() }
+                    val body = JSONObject().put("p_store", conn.store).put("p_table", conn.table).put("p_image", url).put("p_device", did)
                     rpc(conn, "draw_snap_put", body)
                 } catch (_: Exception) { }
             }

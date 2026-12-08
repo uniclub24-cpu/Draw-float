@@ -65,6 +65,7 @@ window.addEventListener('resize',resize);resize();
 // ---- 설정 저장 ----
 var store={get:function(k){try{return localStorage.getItem('dft_'+k);}catch(e){return null;}},
  set:function(k,v){try{localStorage.setItem('dft_'+k,v);}catch(e){}}};
+function devId(){var v=store.get('dev');if(!v){v='PC-'+Math.random().toString(36).slice(2,6).toUpperCase();store.set('dev',v);}return v;}
 function conn(){try{var c=JSON.parse(store.get('conn')||'{}');return{
  url:(c.url||DEF_URL).trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,''),
  key:(c.key||'').trim(),storeId:(c.store||'').trim().toLowerCase(),table:(c.table||'').toString().trim()};}catch(e){return{url:DEF_URL,key:'',storeId:'',table:''};}}
@@ -195,7 +196,7 @@ async function sendSnap(){
   var o=document.createElement('canvas');o.width=ow;o.height=oh;var og=o.getContext('2d');
   og.fillStyle='#fff8f0';og.fillRect(0,0,ow,oh);og.drawImage(cv,0,0,ow,oh);
   var url=o.toDataURL('image/webp',0.8);if(url.indexOf('image/webp')<0)url=o.toDataURL('image/jpeg',0.8);
-  await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url});
+  await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url,p_device:devId()});
  }catch(e){}
 }
 // ---- URL 파라미터로 설정 미리 넣기 (런처용: ?s=매장&k=공개키&t=테이블&u=서버) ----

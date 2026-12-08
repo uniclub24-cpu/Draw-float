@@ -504,6 +504,15 @@ async function snapRequest(tno){
  try{
   await DF.rpc('draw_admin_snap_request',{p_store:DF.conn().store,p_table:tno},true);
   const t0=Date.now();
+  if(String(tno)==='99'){ // 테스트 테이블: 여러 기기에서 받아 누적
+   let shown=-1;showSnapList(tno,[]);shown=0;
+   const tick=async()=>{
+    try{const r=await DF.rpc('draw_admin_snap_get',{p_store:DF.conn().store,p_table:tno},true);
+     const l=(r&&r.list)||[];if(l.length!==shown){shown=l.length;showSnapList(tno,l);}}catch(e){}
+    if(Date.now()-t0<15000)snapTimer=setTimeout(tick,1500); // 15초간 계속 수집
+   };
+   snapTimer=setTimeout(tick,2000);return;
+  }
   const tick=async()=>{
    try{
     const r=await DF.rpc('draw_admin_snap_get',{p_store:DF.conn().store,p_table:tno},true);
@@ -512,10 +521,27 @@ async function snapRequest(tno){
     }
    }catch(e){}
    if(Date.now()-t0<20000)snapTimer=setTimeout(tick,1500);
-   else openSnap(tno,'⌛ 응답이 없어요. 그 테이블 앱이 켜져 있는지 확인해 주세요.<br><button class="btn" style="margin-top:12px" onclick="document.getElementById(\'snapM\').classList.remove(\'on\')">닫기</button>');
+   else openSnap(tno,'⌛ 응답이 없어요. 그 테이블 앱이 켜져 있는지 확인해 주세요.<br><button class="btn" style="margin-top:12px" id="snapCloseX">닫기</button>'),($('snapCloseX')&&($('snapCloseX').onclick=closeSnapM));
   };
   snapTimer=setTimeout(tick,2500);
  }catch(e){openSnap(tno,esc(e.message));}
+}
+let SNAPLIST=[];
+function showSnapList(tno,list){
+ SNAPLIST=list||[];
+ const head=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>${tno}번(테스트) · 받은 화면 ${SNAPLIST.length}개<div class="spin" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-left:8px"></div></b><div class="row"><button class="btn sm" id="slAgain">다시 찍기</button><button class="btn sm red" id="slClear">전체 삭제</button><button class="btn sm" id="slClose">✕ 닫기</button></div></div>`;
+ const grid=SNAPLIST.length? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">'+SNAPLIST.map((it,i)=>
+   `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden"><img src="${it.img}" style="width:100%;display:block;background:#fff8f0">
+     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;gap:6px">
+      <span class="muted" style="font-size:12px">${esc(it.d||'기기')} · ${it.t?fmt(it.t):''}</span>
+      <span class="row" style="gap:4px"><button class="btn sm" data-sv="${i}">저장</button><button class="btn sm red" data-dl="${i}">삭제</button></span></div></div>`).join('')+'</div>'
+  : '<p class="muted">아직 받은 화면이 없어요. 99번으로 설정된 기기가 켜져 있는지 확인해 주세요.</p>';
+ openSnap(tno,head+grid);
+ $('slClose').onclick=closeSnapM;
+ $('slAgain').onclick=()=>snapRequest(tno);
+ $('slClear').onclick=async()=>{if(!confirm('받은 화면을 전부 삭제할까요?'))return;try{await DF.rpc('draw_admin_snap_clear',{p_store:DF.conn().store,p_table:tno},true);SNAPLIST=[];showSnapList(tno,[]);toast('전부 삭제했어요');}catch(e){toast('삭제 실패: '+e.message);}};
+ $('snapBody').querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>{const it=SNAPLIST[+b.dataset.sv];if(it)dl(it.img,'테스트99_'+(it.d||'기기')+'_'+(+b.dataset.sv+1));toast('다운로드 폴더에 저장했어요');});
+ $('snapBody').querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{clearTimeout(snapTimer);try{await DF.rpc('draw_admin_snap_del_one',{p_store:DF.conn().store,p_table:tno,p_idx:+b.dataset.dl},true);}catch(e){}const r=await DF.rpc('draw_admin_snap_get',{p_store:DF.conn().store,p_table:tno},true);showSnapList(tno,(r&&r.list)||[]);});
 }
 function closeSnapM(){clearTimeout(snapTimer);const m=$('snapM');if(m)m.classList.remove('on');}
 function openSnap(tno,html){let m=$('snapM');if(!m){m=document.createElement('div');m.id='snapM';m.className='modal';m.innerHTML='<div class="pop" style="max-width:720px;width:100%"><div id="snapBody"></div></div>';document.body.appendChild(m);

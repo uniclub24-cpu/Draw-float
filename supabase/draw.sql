@@ -44,6 +44,7 @@ create table if not exists public.draw_tables (
 alter table public.draw_tables add column if not exists snap_req timestamptz;
 alter table public.draw_tables add column if not exists snap_at timestamptz;
 alter table public.draw_tables add column if not exists snap_image text;
+alter table public.draw_tables add column if not exists snaps jsonb;  -- 99(테스트) 다중 기기 캡처 누적
 
 -- (선택) 허브 관리자 이메일 허용 목록. 비어 있으면 Supabase 로그인한 계정은 모두 관리 가능.
 create table if not exists public.draw_admins (email text primary key);
@@ -172,14 +173,30 @@ begin
 end $$;
 
 -- 태블릿이 요청받은 스크린샷을 올림 (최근 2분 안에 요청된 경우만, 로그인 불필요)
-create or replace function public.draw_snap_put(p_store text, p_table text, p_image text) returns jsonb
+drop function if exists public.draw_snap_put(text, text, text);
+create or replace function public.draw_snap_put(p_store text, p_table text, p_image text, p_device text default null) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
+declare v_tbl text := left(coalesce(p_table, ''), 10);
 begin
   if p_image is null or p_image !~ '^data:image/(png|webp|jpeg);base64,' or length(p_image) > 1800000 then
     return jsonb_build_object('ok', false, 'err', 'image');
   end if;
+  if v_tbl = '99' then
+    -- 테스트 테이블: 요청 1건에 여러 기기가 각각 올림. 덮어쓰지 않고 누적(최근 20장 유지). snap_req는 2분 창 동안 유지.
+    update public.draw_tables
+       set snaps = (case when jsonb_array_length(coalesce(snaps, '[]'::jsonb)) >= 20
+                         then coalesce(snaps, '[]'::jsonb) - 0 else coalesce(snaps, '[]'::jsonb) end)
+                   || jsonb_build_array(jsonb_build_object(
+                        't', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                        'd', left(coalesce(p_device, ''), 12), 'img', p_image)),
+           snap_at = now()
+     where store = p_store and table_no = '99'
+       and snap_req is not null and snap_req > now() - interval '2 minutes';
+    if not found then return jsonb_build_object('ok', false, 'err', 'no_request'); end if;
+    return jsonb_build_object('ok', true, 'multi', true);
+  end if;
   update public.draw_tables set snap_image = p_image, snap_at = now(), snap_req = null
-   where store = p_store and table_no = left(coalesce(p_table, ''), 10)
+   where store = p_store and table_no = v_tbl
      and snap_req is not null and snap_req > now() - interval '2 minutes';
   if not found then return jsonb_build_object('ok', false, 'err', 'no_request'); end if;
   return jsonb_build_object('ok', true);
@@ -372,15 +389,15 @@ create or replace function public.draw_admin_snap_request(p_store text, p_table 
 language plpgsql volatile security definer set search_path = public as $$
 begin
   perform public.draw_need_admin();
-  insert into public.draw_tables (store, table_no, snap_req) values (p_store, left(p_table, 10), now())
-  on conflict (store, table_no) do update set snap_req = now();
+  insert into public.draw_tables (store, table_no, snap_req, snaps) values (p_store, left(p_table, 10), now(), '[]'::jsonb)
+  on conflict (store, table_no) do update set snap_req = now(), snaps = '[]'::jsonb;
 end $$;
 
 create or replace function public.draw_admin_snap_get(p_store text, p_table text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.draw_need_admin();
-  return (select jsonb_build_object('req', snap_req, 'at', snap_at, 'image', snap_image)
+  return (select jsonb_build_object('req', snap_req, 'at', snap_at, 'image', snap_image, 'list', coalesce(snaps, '[]'::jsonb))
           from public.draw_tables where store = p_store and table_no = p_table);
 end $$;
 
@@ -388,7 +405,15 @@ create or replace function public.draw_admin_snap_clear(p_store text, p_table te
 language plpgsql volatile security definer set search_path = public as $$
 begin
   perform public.draw_need_admin();
-  update public.draw_tables set snap_image = null, snap_at = null, snap_req = null
+  update public.draw_tables set snap_image = null, snap_at = null, snap_req = null, snaps = '[]'::jsonb
+   where store = p_store and table_no = left(coalesce(p_table, ''), 10);
+end $$;
+
+create or replace function public.draw_admin_snap_del_one(p_store text, p_table text, p_idx int) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.draw_need_admin();
+  update public.draw_tables set snaps = coalesce(snaps, '[]'::jsonb) - p_idx
    where store = p_store and table_no = left(coalesce(p_table, ''), 10);
 end $$;
 
@@ -397,21 +422,21 @@ revoke all on function public.draw_cfg(text), public.draw_need_admin() from publ
 grant execute on function public.draw_info(text) to anon, authenticated;
 grant execute on function public.draw_submit(text, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.draw_feed(text, bigint[], text) to anon, authenticated;
-grant execute on function public.draw_snap_put(text, text, text) to anon, authenticated;
+grant execute on function public.draw_snap_put(text, text, text, text) to anon, authenticated;
 grant execute on function public.draw_is_admin() to authenticated;
 grant execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
   public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
   public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text),
-  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text)
+  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text), public.draw_admin_snap_del_one(text, text, int)
   to authenticated;
 revoke execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
   public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
   public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text),
-  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text)
+  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text), public.draw_admin_snap_del_one(text, text, int)
   from anon, public;
 
 notify pgrst, 'reload schema';

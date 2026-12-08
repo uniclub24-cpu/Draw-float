@@ -25,6 +25,7 @@ function conn(){return{
  key:(CFG.key||'').trim(),storeId:(CFG.store||'').trim().toLowerCase(),table:(CFG.table||'').toString().trim()};}
 function ready(){var c=conn();return !!(c.url&&c.key&&c.storeId&&c.table);}
 function applyCfg(c){if(c)CFG={url:c.url||DEF_URL,key:c.key||'',store:c.store||'',table:c.table||''};}
+function devId(){try{var k='dft_dev',v=localStorage.getItem(k);if(!v){v='PC-'+Math.random().toString(36).slice(2,6).toUpperCase();localStorage.setItem(k,v);}return v;}catch(e){return 'PC-?';}}
 if(window.pet){window.pet.getConfig().then(applyCfg);window.pet.onConfig(function(c){applyCfg(c);sprites.length=0;pollWait=400;});}
 
 async function rpc(fn,args){var c=conn();var h={'apikey':c.key,'Content-Type':'application/json'};
@@ -149,7 +150,7 @@ async function sendSnap(){
    var o=document.createElement('canvas');o.width=ow;o.height=oh;var og=o.getContext('2d');
    og.fillStyle='#fff8f0';og.fillRect(0,0,ow,oh);og.drawImage(cv,0,0,ow,oh);
    url=o.toDataURL('image/webp',0.8);if(url.indexOf('image/webp')<0)url=o.toDataURL('image/jpeg',0.8);}
-  await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url});
+  await rpc('draw_snap_put',{p_store:conn().storeId,p_table:conn().table,p_image:url,p_device:devId()});
  }catch(e){}
 }
 poll();
