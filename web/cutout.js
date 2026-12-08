@@ -79,6 +79,8 @@
   }
 
   /**
+   * opts.mode     : 'character'(기본, AnimatedDrawings 방식 캐릭터 누끼) | 'paper'(흰 배경만 지우기)
+   * opts.keepAll  : character 모드에서 떨어진 다른 그림 조각도 남기기
    * opts.strength : 0~1 (기본 0.5) — 클수록 연한 선까지 더 많이 지움
    * opts.rotate   : 0/90/180/270
    * opts.outline  : 흰 테두리 두께(px, 결과 크기 기준) 기본 5, 0이면 없음
@@ -150,6 +152,9 @@
       px0 = c.x0 * CS; py0 = c.y0 * CS; px1 = Math.min(W, (c.x1 + 1) * CS); py1 = Math.min(H, (c.y1 + 1) * CS);
     }
 
+    const mode = opts.mode === 'paper' ? 'paper' : 'character';
+    let A = null, bx0 = W, by0 = H, bx1 = -1, by1 = -1, cover = 0;
+    if (mode === 'paper') {
     // ---- 2) 조명 지도: 종이 칸의 밝기를 퍼뜨리고 부드럽게 ----
     const bgCell = new Float32Array(gw * gh);
     {
@@ -176,7 +181,7 @@
     // ---- 3) 픽셀별 투명도 ----
     const tV = 0.06 + 0.12 * strength;   // 종이보다 이만큼 어두우면 '선'
     const tS = 0.16 + 0.10 * strength;   // 이만큼 채도가 있으면 '색칠'
-    const A = new Float32Array(N);
+    A = new Float32Array(N);
     for (let y = 0; y < H; y++) {
       const fy = Math.min(gh - 1.001, Math.max(0, y / CS - 0.5)), y0 = fy | 0, ty = fy - y0;
       for (let x = 0; x < W; x++) {
@@ -224,11 +229,72 @@
       }
       near.set(nx);
     }
-    let bx0 = W, by0 = H, bx1 = -1, by1 = -1, cover = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const p = y * W + x;
       if (!near[p]) { A[p] = 0; continue; }
       if (A[p] > 0.05) { cover++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+    }
+    } else {
+      // ===== 캐릭터 누끼: Meta AnimatedDrawings(MIT)의 segment() 방식을 그대로 옮김 =====
+      //  ① 각 픽셀 RGB 중 가장 어두운 값  ② 가우시안 적응형 이진화(블록 115, C 8) 후 반전
+      //  ③ 닫기(3×3, 2회) → 팽창(3×3, 2회)  ④ 사진 테두리에서 flood fill → 바깥만 배경, 캐릭터 안쪽 흰 부분은 채움
+      //  ⑤ 가장 큰 덩어리(캐릭터)만 남김   (+ 종이 밖 책상 영역은 미리 배경으로 처리)
+      const g0 = new Float32Array(N);
+      for (let i = 0, j = 0; i < N; i++, j += 4) g0[i] = Math.min(px[j], px[j + 1], px[j + 2]);
+      // 가우시안(σ≈17.6, OpenCV ksize 115 기본값) ≈ 박스 블러 3번
+      const sigma = 0.3 * ((115 - 1) * 0.5 - 1) + 0.8;
+      const bw = Math.sqrt(12 * sigma * sigma / 3 + 1), r0 = Math.max(1, Math.round((bw - 1) / 2));
+      let mean = g0;
+      for (let k = 0; k < 3; k++) mean = boxBlur(mean, W, H, r0);
+      const C = 8 - 6 * (strength - 0.5);       // 강도 슬라이더로 C 값을 살짝 조절 (기본 8)
+      let fg = new Uint8Array(N);
+      for (let i = 0; i < N; i++) fg[i] = g0[i] <= mean[i] - C ? 1 : 0;
+      if (paperFound) {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+          if (!paperMask[((y / CS) | 0) * gw + ((x / CS) | 0)]) fg[y * W + x] = 0;
+      }
+      const morph = (m, dil) => {            // 3×3 사각 커널 1회
+        const o = new Uint8Array(N);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          let v = dil ? 0 : 1;
+          for (let dy = -1; dy <= 1 && (dil ? !v : v); dy++) for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy;
+            const s = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? (dil ? 0 : 1) : m[yy * W + xx];
+            if (dil && s) { v = 1; break; } if (!dil && !s) { v = 0; break; }
+          }
+          o[y * W + x] = v;
+        }
+        return o;
+      };
+      fg = morph(morph(fg, true), true); fg = morph(morph(fg, false), false);   // close ×2
+      fg = morph(morph(fg, true), true);                                         // dilate ×2
+      // 테두리에서 배경 채우기
+      const bg = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+      const seed = p => { if (!fg[p] && !bg[p]) { bg[p] = 1; st[sp++] = p; } };
+      for (let x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+      for (let y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+      while (sp) {
+        const p = st[--sp], x = p % W;
+        if (x > 0) seed(p - 1); if (x < W - 1) seed(p + 1); if (p >= W) seed(p - W); if (p < N - W) seed(p + W);
+      }
+      const sil = new Uint8Array(N);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) sil[y * W + x] = bg[y * W + x] ? 0 : 1;
+      const cc2 = components(sil, W, H);
+      let big = 0;
+      for (let k = 1; k <= cc2.n; k++) if (!big || cc2.info[k].size > cc2.info[big].size) big = k;
+      if (!big || cc2.info[big].size < N * 0.002) throw new Error('그림을 찾지 못했어요. 그림이 화면에 크게 나오게 다시 찍어주세요');
+      const keepAll = !!opts.keepAll, minPart = cc2.info[big].size * 0.15;
+      A = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const l = cc2.lab[i];
+        if (l && (l === big || (keepAll && cc2.info[l].size >= minPart))) A[i] = 1;
+      }
+      // 가장자리 1px 부드럽게
+      const Ab = boxBlur(A, W, H, 1);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const p = y * W + x; A[p] = Math.min(1, Ab[p] * 1.4) * (A[p] ? 1 : Ab[p] > 0.6 ? 1 : 0);
+        if (A[p] > 0.05) { cover++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      }
     }
     if (bx1 < 0) throw new Error('그림을 찾지 못했어요. 그림이 화면에 크게 나오게 다시 찍어주세요');
 
@@ -240,7 +306,7 @@
 
     // ---- 5) 잘라내고, 줄이고, 흰 테두리 ----
     const outMax = opts.outSize || 560;
-    const outline = opts.outline == null ? 5 : opts.outline;
+    const outline = opts.outline == null ? (mode === 'paper' ? 5 : 3) : opts.outline;
     const cw = bx1 - bx0 + 1, ch = by1 - by0 + 1;
     const sc = Math.min(1, (outMax - outline * 2 - 4) / Math.max(cw, ch));
     const ow = Math.max(1, Math.round(cw * sc)), oh = Math.max(1, Math.round(ch * sc));

@@ -31,6 +31,7 @@ h1{font-size:24px;line-height:1.3;margin:12px 0 6px;letter-spacing:-.5px}
 .tools button{flex:0 0 auto;border:0;background:#f6eee7;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;font-family:inherit;color:var(--ink)}
 .tools label{flex:1;font-size:13px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
 input[type=range]{width:100%;accent-color:var(--c)}
+.seg{display:flex;gap:6px;margin-top:12px}.seg button{flex:1;border:2px solid #f0e2d6;background:#fff;border-radius:12px;padding:9px 4px;font-size:13px;font-weight:700;font-family:inherit;color:var(--ink)}.seg button.on{border-color:var(--c);background:#fff0e8;color:var(--c)}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .choice .btn{flex-direction:column;padding:16px 8px;font-size:16px;gap:4px;margin:0}
 .choice small{font-weight:500;font-size:12px;opacity:.85}
@@ -77,6 +78,11 @@ input[type=range]{width:100%;accent-color:var(--c)}
  <!-- 3. 미리보기 + 선택 -->
  <section id="stPrev" class="card hide">
   <div class="prev"><img id="pImg" alt="오려낸 그림"></div>
+  <div class="seg" id="segMode">
+   <button data-m="character" class="on">🧸 캐릭터만</button>
+   <button data-m="all">🖼️ 그림 전체</button>
+   <button data-m="paper">✏️ 흰 배경만 지우기</button>
+  </div>
   <div class="tools">
    <button id="bRot">↻ 돌리기</button>
    <label>배경 지우기 강도<input type="range" id="rStr" min="0" max="100" value="50"></label>
@@ -130,7 +136,7 @@ input[type=range]{width:100%;accent-color:var(--c)}
  if(Q.get('u'))CFG.url=Q.get('u'); if(Q.get('k'))CFG.key=Q.get('k');
  const STORE=(Q.get('s')||CFG.store||'').toLowerCase().trim();
  const TABLE=(Q.get('t')||'').replace(/[^0-9A-Za-z가-힣-]/g,'').slice(0,10);
- let info=null, file=null, rot=0, result=null, busy=false;
+ let info=null, file=null, rot=0, result=null, busy=false, mode='character';
 
  const steps=['stPick','stWork','stPrev','stEntry','stDone','stBad'];
  function show(id){steps.forEach(s=>$(s).classList.toggle('hide',s!==id));window.scrollTo({top:0,behavior:'smooth'});}
@@ -165,6 +171,7 @@ input[type=range]{width:100%;accent-color:var(--c)}
  $('bCam').onclick=()=>$('fCam').click();
  $('bAlbum').onclick=()=>$('fAlbum').click();
  $('fCam').onchange=$('fAlbum').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f){file=f;rot=0;$('rStr').value=50;process();}};
+ $('segMode').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.m===mode)return;mode=b.dataset.m;document.querySelectorAll('#segMode button').forEach(x=>x.classList.toggle('on',x===b));process();};
  $('bRe').onclick=()=>{result=null;show('stPick');};
  $('bRot').onclick=()=>{rot=(rot+90)%360;process();};
  let strT=0;$('rStr').oninput=()=>{clearTimeout(strT);strT=setTimeout(process,350);};
@@ -176,7 +183,7 @@ input[type=range]{width:100%;accent-color:var(--c)}
   try{
    if(bitmapOf!==file){bitmap=await PeliCutout.loadBitmap(file);bitmapOf=file;}
    await new Promise(r=>setTimeout(r,30));
-   result=await PeliCutout.cutout(bitmap,{rotate:rot,strength:$('rStr').value/100});
+   result=await PeliCutout.cutout(bitmap,{rotate:rot,strength:$('rStr').value/100,mode:mode==='paper'?'paper':'character',keepAll:mode==='all'});
    $('pImg').src=result.dataUrl;show('stPrev');
   }catch(e){alertErr(e.message||'사진을 처리하지 못했어요');show('stPick');}
  }
