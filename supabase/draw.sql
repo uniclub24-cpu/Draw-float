@@ -384,6 +384,14 @@ begin
           from public.draw_tables where store = p_store and table_no = p_table);
 end $$;
 
+create or replace function public.draw_admin_snap_clear(p_store text, p_table text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.draw_need_admin();
+  update public.draw_tables set snap_image = null, snap_at = null, snap_req = null
+   where store = p_store and table_no = left(coalesce(p_table, ''), 10);
+end $$;
+
 -- 실행 권한
 revoke all on function public.draw_cfg(text), public.draw_need_admin() from public, anon, authenticated;
 grant execute on function public.draw_info(text) to anon, authenticated;
@@ -396,14 +404,14 @@ grant execute on function public.draw_admin_get(text), public.draw_admin_set(tex
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
   public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
   public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text),
-  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text)
+  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text)
   to authenticated;
 revoke execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
   public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
   public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text),
-  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text)
+  public.draw_admin_snap_request(text, text), public.draw_admin_snap_get(text, text), public.draw_admin_snap_clear(text, text)
   from anon, public;
 
 notify pgrst, 'reload schema';

@@ -514,17 +514,24 @@ async function snapRequest(tno){
   snapTimer=setTimeout(tick,2500);
  }catch(e){openSnap(tno,esc(e.message));}
 }
-function openSnap(tno,html){let m=$('snapM');if(!m){m=document.createElement('div');m.id='snapM';m.className='modal';m.innerHTML='<div class="pop" style="max-width:720px;width:100%"><div id="snapBody"></div></div>';document.body.appendChild(m);m.onclick=e=>{if(e.target===m)m.classList.remove('on');};}
+function closeSnapM(){clearTimeout(snapTimer);const m=$('snapM');if(m)m.classList.remove('on');}
+function openSnap(tno,html){let m=$('snapM');if(!m){m=document.createElement('div');m.id='snapM';m.className='modal';m.innerHTML='<div class="pop" style="max-width:720px;width:100%"><div id="snapBody"></div></div>';document.body.appendChild(m);
+  m.onclick=e=>{if(e.target===m)closeSnapM();};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.classList.contains('on'))closeSnapM();});}
  $('snapBody').innerHTML=html;m.classList.add('on');}
 function showSnap(tno,img,at){
- openSnap(tno,`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>${tno}번 테이블 · ${fmt(at)}</b><button class="btn sm" onclick="document.getElementById('snapM').classList.remove('on')">닫기</button></div>
+ openSnap(tno,`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>${tno}번 테이블 · ${fmt(at)}</b><button class="btn sm" id="snapClose">✕ 닫기</button></div>
   <img src="${img}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff8f0">
-  <div class="row" style="margin-top:10px"><button class="btn" id="snapSave">이미지 저장</button><button class="btn" id="snapAgain">다시 찍기</button></div>`);
+  <div class="row" style="margin-top:10px"><button class="btn" id="snapSave">이미지 저장</button><button class="btn" id="snapAgain">다시 찍기</button><button class="btn red" id="snapDel">삭제</button></div>`);
+ $('snapClose').onclick=closeSnapM;
  $('snapSave').onclick=()=>{const name='테이블'+tno+'_'+new Date(at).toISOString().slice(0,16).replace(/[:T]/g,'')+'_화면';
   if(N){toast(N.saveImage(img,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{dl(img,name);toast('다운로드 폴더에 저장했어요');}};
  $('snapAgain').onclick=()=>snapRequest(tno);
+ $('snapDel').onclick=async()=>{if(!confirm(tno+'번 테이블 캡처를 삭제할까요?'))return;
+  try{await DF.rpc('draw_admin_snap_clear',{p_store:DF.conn().store,p_table:tno},true);closeSnapM();toast('캡처를 삭제했어요');}
+  catch(e){toast('삭제 실패: '+e.message);}};
 }
-window.closeSnap=()=>$('snapM')&&$('snapM').classList.remove('on');
+window.closeSnap=closeSnapM;
 
 refreshHome();
 if(!DF.ready())go('set');
