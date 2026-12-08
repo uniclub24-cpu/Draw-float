@@ -105,7 +105,7 @@ textarea{min-height:60px}
     <button class="btn sm" id="bTest">🧪 테스트 그림 보내기</button>
    </div>
    <div id="tBox" class="tlist"></div>
-   <p class="muted">테이블 태블릿에는 <b>「그림 플로팅 테이블」</b> 앱을 깔고 테이블 번호만 넣으면 돼요(로그인 없음). 켜져 있는 테이블이 여기에 나타나요.</p>
+   <p class="muted">테이블 태블릿에는 <b>「그림 플로팅 테이블」</b> 앱(또는 PC용 HTML)을 깔고 테이블 번호만 넣으면 돼요(로그인 없음). 📸 를 누르면 그 테이블에 지금 떠 있는 그림 화면을 불러와 저장할 수 있어요.</p>
   </div>
   <div class="card muted" style="line-height:1.7">
    · 손님이 테이블 QR로 그림을 올리면 그 테이블 태블릿 위를 <b id="hMin">20</b>분 동안 회전하며 떠다녀요.<br>
@@ -256,11 +256,14 @@ async function loadTables(){
   const now=Date.now();
   $('tBox').innerHTML=ts.map(t=>{const on=t.last_seen&&now-new Date(t.last_seen).getTime()<45000;
    return `<div class="trow"><span class="dot ${on?(t.hidden?'warn':'ok'):''}"></span><div class="grow"><b>${esc(t.table_no)}번</b> <span class="muted">${on?'접속 중':(t.last_seen?'마지막 '+fmt(t.last_seen):'접속 기록 없음')}</span><br><span class="muted">${t.hidden?'숨김':'그림 '+t.live+'개 떠 있음'}</span></div>
+    <button class="btn sm" data-snap="${esc(t.table_no)}">📸</button>
     <button class="btn sm ${t.hidden?'main':''}" data-t="${esc(t.table_no)}" data-h="${t.hidden?0:1}">${t.hidden?'띄우기':'숨기기'}</button></div>`;}).join('')||'<p class="muted">아직 켜진 테이블 태블릿이 없어요</p>';
   window._tables=ts;
  }catch(e){$('tBox').innerHTML='<p class="muted">'+esc(e.message)+'</p>';}
 }
-$('tBox').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b)return;
+$('tBox').onclick=async e=>{
+ const sb=e.target.closest('button[data-snap]');if(sb){snapRequest(sb.dataset.snap);return;}
+ const b=e.target.closest('button[data-t]');if(!b)return;
  try{await DF.rpc('draw_admin_table_set',{p_store:DF.conn().store,p_table:b.dataset.t,p_hidden:b.dataset.h==='1'},true);toast(b.dataset.h==='1'?b.dataset.t+'번 테이블 그림을 숨겼어요':b.dataset.t+'번 테이블에 다시 띄워요');loadTables();}catch(err){msg('homeMsg',err.message);}};
 async function setAll(h){try{for(const t of (window._tables||[]))await DF.rpc('draw_admin_table_set',{p_store:DF.conn().store,p_table:t.table_no,p_hidden:h},true);toast(h?'모든 테이블 숨김':'모든 테이블 띄움');loadTables();}catch(e){msg('homeMsg',e.message);}}
 $('tAllHide').onclick=()=>setAll(true);$('tAllShow').onclick=()=>setAll(false);
@@ -487,6 +490,39 @@ $('cSave').onclick=async()=>{
 
 // 하루 한 번 보관기간 지난 정보 정리
 (async()=>{try{const k='purged',d=today();if(DF.store.get(k)!==d&&DF.sess()&&DF.ready()){await DF.rpc('draw_admin_purge',{p_store:DF.conn().store},true);DF.store.set(k,d);}}catch(e){}})();
+
+// ---------- 테이블 스크린샷 ----------
+let snapTimer=0;
+async function snapRequest(tno){
+ clearTimeout(snapTimer);
+ openSnap(tno,'📸 '+tno+'번 테이블 화면을 불러오는 중…<div class="spin" style="margin:18px auto"></div>');
+ try{
+  await DF.rpc('draw_admin_snap_request',{p_store:DF.conn().store,p_table:tno},true);
+  const t0=Date.now();
+  const tick=async()=>{
+   try{
+    const r=await DF.rpc('draw_admin_snap_get',{p_store:DF.conn().store,p_table:tno},true);
+    if(r&&r.image&&r.at&&(!r.req||new Date(r.at)>=new Date(r.req))&&new Date(r.at).getTime()>t0-3000){
+     showSnap(tno,r.image,r.at);return;
+    }
+   }catch(e){}
+   if(Date.now()-t0<20000)snapTimer=setTimeout(tick,1500);
+   else openSnap(tno,'⌛ 응답이 없어요. 그 테이블 앱이 켜져 있는지 확인해 주세요.<br><button class="btn" style="margin-top:12px" onclick="document.getElementById(\'snapM\').classList.remove(\'on\')">닫기</button>');
+  };
+  snapTimer=setTimeout(tick,2500);
+ }catch(e){openSnap(tno,esc(e.message));}
+}
+function openSnap(tno,html){let m=$('snapM');if(!m){m=document.createElement('div');m.id='snapM';m.className='modal';m.innerHTML='<div class="pop" style="max-width:720px;width:100%"><div id="snapBody"></div></div>';document.body.appendChild(m);m.onclick=e=>{if(e.target===m)m.classList.remove('on');};}
+ $('snapBody').innerHTML=html;m.classList.add('on');}
+function showSnap(tno,img,at){
+ openSnap(tno,`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>${tno}번 테이블 · ${fmt(at)}</b><button class="btn sm" onclick="document.getElementById('snapM').classList.remove('on')">닫기</button></div>
+  <img src="${img}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff8f0">
+  <div class="row" style="margin-top:10px"><button class="btn" id="snapSave">이미지 저장</button><button class="btn" id="snapAgain">다시 찍기</button></div>`);
+ $('snapSave').onclick=()=>{const name='테이블'+tno+'_'+new Date(at).toISOString().slice(0,16).replace(/[:T]/g,'')+'_화면';
+  if(N){toast(N.saveImage(img,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{const l=document.createElement('a');l.href=img;l.download=name+'.png';l.click();}};
+ $('snapAgain').onclick=()=>snapRequest(tno);
+}
+window.closeSnap=()=>$('snapM')&&$('snapM').classList.remove('on');
 
 refreshHome();
 if(!DF.ready())go('set');

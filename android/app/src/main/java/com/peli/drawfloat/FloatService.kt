@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -20,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
@@ -75,6 +77,7 @@ class FloatService : Service() {
     private var pollWait = 3000L
     private var paused = false
     private var lastOk = 0L
+    private var lastSnap = ""
 
     // 실행 확인 아이콘 (테이블 태블릿: 작고 불투명한 동그라미, 끌어서 옮기기 가능)
     private var statusView: FrameLayout? = null
@@ -228,6 +231,8 @@ class FloatService : Service() {
         paused = j.optBoolean("paused", false)
         lastOk = System.currentTimeMillis()
         updateStatus()
+        val snap = j.optString("snap", "")
+        if (snap.isNotEmpty() && snap != lastSnap) { lastSnap = snap; captureAndUpload() }
         val serverNow = parseTime(j.optString("now")) ?: System.currentTimeMillis()
         val skew = System.currentTimeMillis() - serverNow
         val active = HashSet<Long>()
@@ -609,6 +614,35 @@ class FloatService : Service() {
                 try { wm.updateViewLayout(s.root, s.lp) } catch (_: Exception) { }
             }
         }
+    }
+
+    // 관제가 요청하면 '지금 떠 있는 그림 레이어'를 하나의 이미지로 합쳐 올림.
+    // 전체 OS 화면/다른 앱은 담기지 않음(그건 시스템 캡처 표시가 떠서 숨길 수 없음).
+    private fun captureAndUpload() {
+        val conn = readConn() ?: return
+        try {
+            val bmp = Bitmap.createBitmap(scrW, scrH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(Color.parseColor("#FFF8F0"))
+            for (s in sprites.values.toList()) {
+                if (!s.attached || s.dying) continue
+                c.save(); c.translate(s.lp.x.toFloat(), s.lp.y.toFloat()); s.root.draw(c); c.restore()
+            }
+            io.execute {
+                try {
+                    val maxW = 900
+                    val out = if (bmp.width > maxW) {
+                        val k = maxW.toFloat() / bmp.width
+                        Bitmap.createScaledBitmap(bmp, maxW, (bmp.height * k).toInt(), true)
+                    } else bmp
+                    val bos = ByteArrayOutputStream()
+                    out.compress(Bitmap.CompressFormat.WEBP, 80, bos)
+                    val url = "data:image/webp;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                    val body = JSONObject().put("p_store", conn.store).put("p_table", conn.table).put("p_image", url)
+                    rpc(conn, "draw_snap_put", body)
+                } catch (_: Exception) { }
+            }
+        } catch (_: Exception) { }
     }
 
     companion object {
