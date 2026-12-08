@@ -28,7 +28,6 @@ jobs:
       - name: Build Windows app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish never
       - name: Read version
         id: ver
