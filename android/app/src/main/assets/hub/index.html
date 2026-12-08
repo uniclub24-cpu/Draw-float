@@ -50,6 +50,10 @@ textarea{min-height:60px}
 .pill.entry{background:#fff0e8;color:var(--c)}.pill.float{background:#eef6ff;color:#2d6fd2}
 .pill.prize{background:#fff4c4;color:#8a6400}.pill.live{background:#e5f7ec;color:var(--ok)}
 .ent .acts{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.trow{background:#faf5f0;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px}
+.trow b{font-size:16px}.trow .muted{font-size:12px}
+.trow .grow{flex:1;min-width:0}
 .prz{display:grid;grid-template-columns:90px 80px 1fr;gap:8px;align-items:center;margin-bottom:8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{background:#faf5f0;border-radius:99px;padding:5px 6px 5px 12px;font-size:13px;display:flex;align-items:center;gap:4px}
@@ -68,7 +72,7 @@ textarea{min-height:60px}
 </head>
 <body>
 <header>
- <h1>🎨 그림 플로팅</h1>
+ <h1>🎨 그림 플로팅 관제</h1>
  <nav id="nav">
   <button data-t="home" class="on">홈</button>
   <button data-t="list">응모 내역</button>
@@ -80,28 +84,33 @@ textarea{min-height:60px}
 <main>
  <!-- 홈 -->
  <section class="tab on" id="t-home">
-  <div class="big-toggle">
-   <div><b>그림 플로팅</b><div class="muted" id="flTxt">끄면 태블릿 화면에 그림이 안 떠요</div></div>
-   <button class="sw" id="flSw" aria-label="플로팅 켜기/끄기"></button>
-  </div>
   <div class="card">
    <h2>지금 상태</h2>
    <div class="stat">
     <div><small>서버 연결</small><b id="stNet"><span class="dot"></span>-</b></div>
     <div><small>관리자 로그인</small><b id="stLogin">-</b></div>
-    <div><small>지금 떠 있는 그림</small><b id="stLive">-</b></div>
+    <div><small>지금 떠 있는 그림 (전체)</small><b id="stLive">-</b></div>
     <div><small>이번 회차 응모</small><b id="stCnt">-</b></div>
     <div><small>추첨일</small><b id="stDate">-</b></div>
    </div>
-   <div class="row" style="margin-top:14px">
-    <button class="btn" id="bTest">🧪 테스트 그림 띄우기</button>
-    <button class="btn dark" id="bBg">주문 화면으로 돌아가기</button>
-   </div>
    <div class="msg" id="homeMsg"></div>
   </div>
+  <div class="card">
+   <h2>🪑 테이블 태블릿</h2>
+   <div class="row" style="margin-bottom:10px">
+    <button class="btn sm" id="tAllHide">모든 테이블 숨기기</button>
+    <button class="btn sm" id="tAllShow">모든 테이블 띄우기</button>
+    <span style="flex:1"></span>
+    <input type="text" id="tTestNo" placeholder="테이블 번호" style="width:120px">
+    <button class="btn sm" id="bTest">🧪 테스트 그림 보내기</button>
+   </div>
+   <div id="tBox" class="tlist"></div>
+   <p class="muted">테이블 태블릿에는 <b>「그림 플로팅 테이블」</b> 앱을 깔고 테이블 번호만 넣으면 돼요(로그인 없음). 켜져 있는 테이블이 여기에 나타나요.</p>
+  </div>
   <div class="card muted" style="line-height:1.7">
-   · 손님이 테이블 QR로 그림을 올리면 이 태블릿 위를 <b id="hMin">20</b>분 동안 회전하며 떠다녀요. 화면 끝에선 살짝 나갔다가 돌아오고, 그림을 터치하면 톡 밀려나요. 그림이 없는 곳은 주문 화면을 그대로 터치할 수 있어요.<br>
-   · 응모한 그림은 태블릿 <b>갤러리 › Pictures › DrawFloat</b> 폴더에도 저장되고, 전화번호·일시는 <b>응모 내역</b>에서 보고 CSV로 받을 수 있어요.<br>
+   · 손님이 테이블 QR로 그림을 올리면 그 테이블 태블릿 위를 <b id="hMin">20</b>분 동안 회전하며 떠다녀요.<br>
+   · 응모 그림·전화번호·일시는 서버에 저장돼요. <b>응모 내역</b>에서 보고, CSV나 그림 파일(갤러리 › Pictures › DrawFloat)로 저장할 수 있어요.<br>
+   · 테이블에 띄운 그림을 내리려면 위 테이블 목록에서 <b>숨기기</b>, 그림 하나만 내리려면 응모 내역에서 <b>화면에서 내리기</b>.<br>
    · 이 앱은 기존 게임·관제와 연결되지 않아요. Supabase 계정만 같이 써요.
   </div>
  </section>
@@ -114,6 +123,7 @@ textarea{min-height:60px}
     <select id="lKind" style="width:auto"><option value="entry">응모만</option><option value="">응모+띄우기</option></select>
     <button class="btn" id="lReload">새로고침</button>
     <button class="btn" id="lCsv">CSV 저장</button>
+    <button class="btn" id="lImgs">그림 모두 저장</button>
     <span class="muted" id="lInfo"></span>
    </div>
    <div class="msg" id="lMsg"></div>
@@ -176,15 +186,14 @@ textarea{min-height:60px}
     <label class="f">서버 주소<input type="text" id="sUrl" placeholder="https://xxxx.supabase.co"></label><br>
     <label class="f">공개 키 (anon 또는 sb_publishable_…)<input type="text" id="sKey" placeholder="공개 키"></label><br>
     <label class="f">매장 이름표 (영문 소문자·숫자, QR 주소에 들어감)<input type="text" id="sStore" placeholder="예: goun"></label><br>
-    <label class="f">이 태블릿의 테이블 번호 (비우면 매장 전체 그림을 띄움)<input type="text" id="sTable" placeholder="예: 5  ·  카운터/관리용은 비워두기"></label><br>
     <label class="f">고객 페이지 주소<input type="text" id="sWeb"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="sQrKey"> QR 주소에 공개 키 넣기 (고객 페이지에 키가 미리 안 들어가 있으면 켜기)</label>
     <div class="row" style="margin-top:12px"><button class="btn main" id="sSaveConn">저장</button></div>
     <div class="msg" id="sConnMsg"></div>
    </div>
    <div class="card">
-    <h2>🔐 관리자 로그인 <span class="muted">(카운터·관리용 태블릿만)</span></h2>
-    <p class="muted">관제앱 이메일·비밀번호 그대로. 테이블 태블릿은 로그인 안 해도 그림이 떠요. 응모 내역·추첨·설정 변경에만 필요해요.</p>
+    <h2>🔐 관리자 로그인</h2>
+    <p class="muted">관제앱 이메일·비밀번호 그대로. (테이블용 앱은 로그인 없이 공개 키만 넣어요)</p>
     <div id="lgOut">
      <label class="f">이메일<input type="email" id="lgEmail" autocomplete="username"></label><br>
      <label class="f">비밀번호<input type="password" id="lgPw" autocomplete="current-password"></label>
@@ -240,33 +249,42 @@ function go(t){document.querySelectorAll('#nav button').forEach(b=>b.classList.t
 window.onBack=()=>{const on=document.querySelector('#nav button.on');if(on&&on.dataset.t!=='home'){go('home');return true;}return false;};
 
 // ---------- 홈 ----------
-function floating(){return N?N.isFloating():DF.store.get('fakeFloat')==='1';}
-function paintSw(){const on=floating();$('flSw').classList.toggle('on',on);$('flTxt').textContent=on?'켜짐 · 주문 화면 위에 그림이 떠다녀요':'꺼짐 · 태블릿 화면에 그림이 안 떠요';}
-$('flSw').onclick=()=>{const on=!floating();if(N)N.setFloating(on);else DF.store.set('fakeFloat',on?'1':'0');setTimeout(paintSw,400);setTimeout(paintSw,1500);};
-window.onNativeResume=()=>{paintSw();refreshHome();};
+window.onNativeResume=()=>{refreshHome();};
+async function loadTables(){
+ try{
+  const ts=await DF.rpc('draw_admin_tables',{p_store:DF.conn().store},true);
+  const now=Date.now();
+  $('tBox').innerHTML=ts.map(t=>{const on=t.last_seen&&now-new Date(t.last_seen).getTime()<45000;
+   return `<div class="trow"><span class="dot ${on?(t.hidden?'warn':'ok'):''}"></span><div class="grow"><b>${esc(t.table_no)}번</b> <span class="muted">${on?'접속 중':(t.last_seen?'마지막 '+fmt(t.last_seen):'접속 기록 없음')}</span><br><span class="muted">${t.hidden?'숨김':'그림 '+t.live+'개 떠 있음'}</span></div>
+    <button class="btn sm ${t.hidden?'main':''}" data-t="${esc(t.table_no)}" data-h="${t.hidden?0:1}">${t.hidden?'띄우기':'숨기기'}</button></div>`;}).join('')||'<p class="muted">아직 켜진 테이블 태블릿이 없어요</p>';
+  window._tables=ts;
+ }catch(e){$('tBox').innerHTML='<p class="muted">'+esc(e.message)+'</p>';}
+}
+$('tBox').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b)return;
+ try{await DF.rpc('draw_admin_table_set',{p_store:DF.conn().store,p_table:b.dataset.t,p_hidden:b.dataset.h==='1'},true);toast(b.dataset.h==='1'?b.dataset.t+'번 테이블 그림을 숨겼어요':b.dataset.t+'번 테이블에 다시 띄워요');loadTables();}catch(err){msg('homeMsg',err.message);}};
+async function setAll(h){try{for(const t of (window._tables||[]))await DF.rpc('draw_admin_table_set',{p_store:DF.conn().store,p_table:t.table_no,p_hidden:h},true);toast(h?'모든 테이블 숨김':'모든 테이블 띄움');loadTables();}catch(e){msg('homeMsg',e.message);}}
+$('tAllHide').onclick=()=>setAll(true);$('tAllShow').onclick=()=>setAll(false);
 async function refreshHome(){
- paintSw();
  const s=DF.sess();$('stLogin').textContent=s&&s.token?(s.email||'로그인됨'):'안 됨';
  if(!DF.ready()){$('stNet').innerHTML='<span class="dot warn"></span>설정 필요';return;}
  try{
-  const f=await DF.rpc('draw_feed',{p_store:DF.conn().store,p_have:[],p_table:DF.conn().table||null});
+  const f=await DF.rpc('draw_feed',{p_store:DF.conn().store,p_have:[]});
   $('stNet').innerHTML='<span class="dot ok"></span>정상';$('stLive').textContent=(f.active||[]).length+'개';
   $('stDate').textContent=fmtD(f.cfg&&f.cfg.draw_date);
   const info=await DF.rpc('draw_info',{p_store:DF.conn().store});
   if(!info.ok)$('stNet').innerHTML='<span class="dot warn"></span>매장 설정 저장 필요';
   else $('hMin').textContent=info.float_minutes||20;
  }catch(e){$('stNet').innerHTML='<span class="dot bad"></span>'+esc(e.message).slice(0,40);}
- if(s&&s.token){try{const c=await loadCfg();const r=await DF.rpc('draw_admin_entries',{p_store:DF.conn().store,p_from:roundFrom(c),p_kind:'entry',p_with_image:false,p_limit:2000},true);$('stCnt').textContent=r.length+'건';}catch(e){$('stCnt').textContent='-';}}
+ if(s&&s.token){try{const c=await loadCfg();const r=await DF.rpc('draw_admin_entries',{p_store:DF.conn().store,p_from:roundFrom(c),p_kind:'entry',p_with_image:false,p_limit:2000},true);$('stCnt').textContent=r.length+'건';}catch(e){$('stCnt').textContent='-';}loadTables();}
 }
-$('bBg').onclick=()=>{if(N)N.goBackground();else toast('태블릿 앱에서만 동작해요');};
 $('bTest').onclick=async()=>{
  msg('homeMsg','');
  try{
   if(!DF.ready())throw new Error('설정 탭에서 서버 연결을 먼저 저장해 주세요');
-  const j=await DF.rpc('draw_submit',{p_store:DF.conn().store,p_table:'TEST',p_kind:'float',p_image:sampleArt(),p_phone:null,p_consent:false});
+  const tno=$('tTestNo').value.replace(/[^0-9A-Za-z가-힣-]/g,'');if(!tno)throw new Error('테스트할 테이블 번호를 넣어주세요');
+  const j=await DF.rpc('draw_submit',{p_store:DF.conn().store,p_table:tno,p_kind:'float',p_image:sampleArt(),p_phone:null,p_consent:false});
   if(!j.ok)throw new Error(j.err==='no_store'?'설정 탭에서 [설정 저장]을 한 번 눌러 매장을 만들어 주세요':('실패: '+j.err));
-  msg('homeMsg','테스트 그림을 보냈어요. 몇 초 안에 화면에 떠요 ('+j.float_minutes+'분)',true);
-  if(!floating())msg('homeMsg','보냈어요. 위의 [그림 플로팅]을 켜야 화면에 보여요',true);
+  msg('homeMsg',tno+'번 테이블에 테스트 그림을 보냈어요. 몇 초 안에 떠요 ('+j.float_minutes+'분)',true);
  }catch(e){msg('homeMsg',e.message);}
 };
 function sampleArt(){
@@ -280,7 +298,7 @@ function sampleArt(){
 
 // ---------- 서버 설정 ----------
 async function loadCfg(){const j=await DF.rpc('draw_admin_get',{p_store:DF.conn().store},true);CFG=j.config;CFG._exists=j.exists;return CFG;}
-async function saveCfg(){const c=Object.assign({},CFG);delete c._exists;const r=await DF.rpc('draw_admin_set',{p_store:DF.conn().store,p_config:c},true);CFG=r;if(N)N.reloadFloat();return r;}
+async function saveCfg(){const c=Object.assign({},CFG);delete c._exists;const r=await DF.rpc('draw_admin_set',{p_store:DF.conn().store,p_config:c},true);CFG=r;return r;}
 function roundFrom(c){return new Date((c.round_start||'2000-01-01')+'T00:00:00').toISOString();}
 
 // ---------- 응모 내역 ----------
@@ -326,6 +344,12 @@ $('lBox').onclick=async ev=>{
    if(N){toast(N.saveImage(e.image,name)?'갤러리 DrawFloat 폴더에 저장했어요':'저장 실패');}else{const l=document.createElement('a');l.href=e.image;l.download=name+'.png';l.click();}return;}
   loadList();
  }catch(err){msg('lMsg',err.message);}
+};
+$('lImgs').onclick=()=>{
+ const xs=LIST.filter(e=>e.image);if(!xs.length){toast('먼저 목록을 불러와 주세요');return;}
+ let ok=0;xs.forEach(e=>{const d=new Date(e.created_at);const name=d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'_T'+(e.table_no||'-')+'_#'+e.id+(e.phone?'_'+e.phone.slice(-4):'');
+  if(N){if(N.saveImage(e.image,name))ok++;}else{const l=document.createElement('a');l.href=e.image;l.download=name+'.png';l.click();ok++;}});
+ toast(`그림 ${ok}개를 ${N?'갤러리 DrawFloat 폴더에':''} 저장했어요`);
 };
 $('lCsv').onclick=()=>{
  if(!LIST.length){toast('먼저 목록을 불러와 주세요');return;}
@@ -428,7 +452,7 @@ $('qSave').onclick=()=>{
 
 // ---------- 설정 ----------
 function fillSet(){
- const c=DF.conn();$('sUrl').value=c.url;$('sKey').value=c.key;$('sStore').value=c.store;$('sTable').value=c.table;$('sWeb').value=c.web;$('sQrKey').checked=c.qrKey;
+ const c=DF.conn();$('sUrl').value=c.url;$('sKey').value=c.key;$('sStore').value=c.store;$('sWeb').value=c.web;$('sQrKey').checked=c.qrKey;
  const s=DF.sess();$('lgOut').classList.toggle('hide',!!(s&&s.token));$('lgIn').classList.toggle('hide',!(s&&s.token));$('lgWho').textContent=s&&s.email||'';
  $('ver').textContent=N?('앱 버전 '+N.appVer()):'';
  if(s&&s.token)loadCfg().then(fillEvent).catch(e=>msg('cMsg',e.message));
@@ -436,8 +460,8 @@ function fillSet(){
 $('sSaveConn').onclick=()=>{
  const st=$('sStore').value.trim().toLowerCase();
  if(!/^[a-z0-9_-]{2,30}$/.test(st)){msg('sConnMsg','매장 이름표는 영문 소문자·숫자 2~30자로 넣어주세요');return;}
- DF.setConn({url:$('sUrl').value.trim(),key:$('sKey').value.trim(),store:st,table:$('sTable').value.replace(/[^0-9A-Za-z가-힣-]/g,'').slice(0,10),web:$('sWeb').value.trim()||DF.DEF_WEB,qrKey:$('sQrKey').checked});
- msg('sConnMsg','저장했어요',true);CFG=null;if(N)N.reloadFloat();refreshHome();
+ DF.setConn({url:$('sUrl').value.trim(),key:$('sKey').value.trim(),store:st,table:'',web:$('sWeb').value.trim()||DF.DEF_WEB,qrKey:$('sQrKey').checked});
+ msg('sConnMsg','저장했어요',true);CFG=null;refreshHome();
 };
 $('lgBtn').onclick=async()=>{
  msg('lgMsg','');

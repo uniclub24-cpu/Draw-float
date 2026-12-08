@@ -46,10 +46,10 @@ class MainActivity : Activity() {
         }
         web.webChromeClient = WebChromeClient()   // confirm() 대화상자 표시
         web.addJavascriptInterface(Bridge(), "Native")
-        web.loadUrl("https://appassets.androidplatform.net/assets/hub/index.html")
+        web.loadUrl("https://appassets.androidplatform.net/assets/hub/" + (if (BuildConfig.IS_TABLE) "table.html" else "index.html"))
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-        if (Native.floatOn(this)) Native.startFloat(this)
+        if (BuildConfig.IS_TABLE && Native.floatOn(this)) Native.startFloat(this)
     }
 
     override fun onResume() {
@@ -109,6 +109,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun appVer(): String = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         } catch (_: Exception) { "" }
+
+        @JavascriptInterface fun isTable(): Boolean = BuildConfig.IS_TABLE
 
         @JavascriptInterface fun toast(msg: String) = ui.post { Toast.makeText(c, msg, Toast.LENGTH_SHORT).show() }
 

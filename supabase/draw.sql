@@ -30,12 +30,22 @@ create table if not exists public.draw_entries (
 create index if not exists draw_entries_store_created on public.draw_entries (store, created_at desc);
 create index if not exists draw_entries_store_float   on public.draw_entries (store, float_until);
 
+-- 테이블 태블릿 (접속 상태, 관제에서 숨기기/띄우기)
+create table if not exists public.draw_tables (
+  store      text not null references public.draw_stores(store) on delete cascade,
+  table_no   text not null,
+  hidden     boolean not null default false,
+  last_seen  timestamptz,
+  primary key (store, table_no)
+);
+
 -- (선택) 허브 관리자 이메일 허용 목록. 비어 있으면 Supabase 로그인한 계정은 모두 관리 가능.
 create table if not exists public.draw_admins (email text primary key);
 
 alter table public.draw_stores  enable row level security;
 alter table public.draw_entries enable row level security;
 alter table public.draw_admins  enable row level security;
+alter table public.draw_tables  enable row level security;
 -- 정책(policy)을 만들지 않으므로 테이블 직접 접근은 막히고, 아래 함수로만 읽고 씁니다.
 
 -- ---------------------------------------------------------------------
@@ -161,22 +171,33 @@ end $$;
 -- =====================================================================
 drop function if exists public.draw_feed(text, bigint[]);
 --  p_table: 이 태블릿의 테이블 번호. 비우면(null) 매장 전체 그림.
+--  테이블 번호가 있으면 접속 기록을 남기고, 관제에서 그 테이블을 '숨기기' 했으면 빈 목록 + paused=true.
 create or replace function public.draw_feed(p_store text, p_have bigint[] default '{}', p_table text default null) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
-declare c jsonb;
+language plpgsql volatile security definer set search_path = public as $$
+declare c jsonb; v_tbl text := nullif(left(coalesce(p_table, ''), 10), ''); v_hidden boolean := false;
 begin
   c := public.draw_cfg(p_store);
+  if v_tbl is not null and exists (select 1 from public.draw_stores where store = p_store) then
+    insert into public.draw_tables (store, table_no, last_seen) values (p_store, v_tbl, now())
+    on conflict (store, table_no) do update set last_seen = now()
+      where draw_tables.last_seen is null or draw_tables.last_seen < now() - interval '10 seconds';
+    select hidden into v_hidden from public.draw_tables where store = p_store and table_no = v_tbl;
+  end if;
+  if coalesce(v_hidden, false) then
+    return jsonb_build_object('now', now(), 'paused', true, 'active', '[]'::jsonb, 'items', '[]'::jsonb,
+      'cfg', jsonb_build_object('draw_date', c->'draw_date', 'bubbles', c->'bubbles', 'size', c->'size'));
+  end if;
   return jsonb_build_object(
-    'now', now(),
+    'now', now(), 'paused', false,
     'cfg', jsonb_build_object('draw_date', c->'draw_date', 'bubbles', c->'bubbles', 'size', c->'size'),
     'active', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from public.draw_entries
                 where store = p_store and not hidden and float_until > now()
-                  and (nullif(p_table, '') is null or table_no = p_table)),
+                  and (v_tbl is null or table_no = v_tbl)),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'table_no', table_no, 'kind', kind,
                          'image', image, 'float_until', float_until, 'created_at', created_at) order by id), '[]'::jsonb)
               from (select * from public.draw_entries
                      where store = p_store and not hidden and float_until > now()
-                       and (nullif(p_table, '') is null or table_no = p_table)
+                       and (v_tbl is null or table_no = v_tbl)
                        and not (id = any(coalesce(p_have, '{}')))
                      order by id desc limit 12) x)
   );
@@ -296,6 +317,34 @@ begin
   return jsonb_build_object('deleted', n, 'days', d);
 end $$;
 
+-- 테이블 목록 (접속 상태, 지금 떠 있는 그림 수)
+create or replace function public.draw_admin_tables(p_store text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.draw_need_admin();
+  return (select coalesce(jsonb_agg(jsonb_build_object('table_no', t.table_no, 'hidden', t.hidden, 'last_seen', t.last_seen,
+            'live', (select count(*) from public.draw_entries e where e.store = p_store and e.table_no = t.table_no
+                       and not e.hidden and e.float_until > now()))
+          order by case when t.table_no ~ '^[0-9]+$' then lpad(t.table_no, 10, '0') else t.table_no end), '[]'::jsonb)
+          from public.draw_tables t where t.store = p_store);
+end $$;
+
+-- 테이블 그림 숨기기(true) / 띄우기(false)
+create or replace function public.draw_admin_table_set(p_store text, p_table text, p_hidden boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.draw_need_admin();
+  insert into public.draw_tables (store, table_no, hidden) values (p_store, left(p_table, 10), p_hidden)
+  on conflict (store, table_no) do update set hidden = excluded.hidden;
+end $$;
+
+create or replace function public.draw_admin_table_delete(p_store text, p_table text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.draw_need_admin();
+  delete from public.draw_tables where store = p_store and table_no = p_table;
+end $$;
+
 -- 실행 권한
 revoke all on function public.draw_cfg(text), public.draw_need_admin() from public, anon, authenticated;
 grant execute on function public.draw_info(text) to anon, authenticated;
@@ -305,12 +354,14 @@ grant execute on function public.draw_is_admin() to authenticated;
 grant execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
-  public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text)
+  public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
+  public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text)
   to authenticated;
 revoke execute on function public.draw_admin_get(text), public.draw_admin_set(text, jsonb),
   public.draw_admin_entries(text, timestamptz, timestamptz, text, boolean, int),
   public.draw_admin_float(bigint, boolean, int), public.draw_admin_delete(bigint),
-  public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text)
+  public.draw_admin_draw(text), public.draw_admin_unprize(bigint), public.draw_admin_purge(text),
+  public.draw_admin_tables(text), public.draw_admin_table_set(text, text, boolean), public.draw_admin_table_delete(text, text)
   from anon, public;
 
 notify pgrst, 'reload schema';

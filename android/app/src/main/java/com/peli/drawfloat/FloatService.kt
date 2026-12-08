@@ -73,6 +73,13 @@ class FloatService : Service() {
     private var sizeKey = "normal"
     private var drawDate: String? = null
     private var pollWait = 3000L
+    private var paused = false
+    private var lastOk = 0L
+
+    // 실행 확인 아이콘 (테이블 태블릿: 작고 불투명한 동그라미, 끌어서 옮기기 가능)
+    private var statusView: FrameLayout? = null
+    private var statusDot: View? = null
+    private var statusLp: WindowManager.LayoutParams? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -84,6 +91,7 @@ class FloatService : Service() {
         measureScreen()
         startAsForeground()
         running = true
+        addStatusIcon()
         lastFrame = System.nanoTime()
         Choreographer.getInstance().postFrameCallback(frame)
         ui.post(poll)
@@ -96,6 +104,8 @@ class FloatService : Service() {
         ui.removeCallbacksAndMessages(null)
         sprites.values.toList().forEach { removeNow(it) }
         sprites.clear()
+        statusView?.let { try { wm.removeView(it) } catch (_: Exception) { } }
+        statusView = null
         io.shutdownNow()
         instance = null
         super.onDestroy()
@@ -167,6 +177,7 @@ class FloatService : Service() {
                     ui.post { applyFeed(res) }
                 } catch (_: Exception) {
                     next = min(20000L, (pollWait * 1.6).toLong())
+                    ui.post { updateStatus() }
                 }
                 pollWait = next
                 ui.postDelayed(this, next)
@@ -214,11 +225,14 @@ class FloatService : Service() {
             sizeKey = c.optString("size", "normal")
             drawDate = c.optString("draw_date", "").ifEmpty { null }
         }
+        paused = j.optBoolean("paused", false)
+        lastOk = System.currentTimeMillis()
+        updateStatus()
         val serverNow = parseTime(j.optString("now")) ?: System.currentTimeMillis()
         val skew = System.currentTimeMillis() - serverNow
         val active = HashSet<Long>()
         j.optJSONArray("active")?.let { a -> for (i in 0 until a.length()) active.add(a.optLong(i)) }
-        sprites.values.toList().forEach { if (it.id > 0 && !active.contains(it.id)) fadeOut(it) }
+        sprites.values.toList().forEach { if (!active.contains(it.id)) fadeOut(it) }
         val items = j.optJSONArray("items") ?: return
         for (i in 0 until items.length()) {
             val it = items.optJSONObject(i) ?: continue
@@ -229,7 +243,6 @@ class FloatService : Service() {
             val kind = it.optString("kind")
             io.execute {
                 val bmp = decode(img) ?: return@execute
-                if (kind == "entry" && isStaffTablet()) saveEntry(id, img, it.optString("table_no"), it.optString("created_at"))
                 ui.post { if (running && !sprites.containsKey(id)) addSprite(id, bmp, kind == "entry", until) }
             }
         }
@@ -447,6 +460,83 @@ class FloatService : Service() {
     private fun removeNow(s: Sprite) {
         if (s.attached) { try { wm.removeView(s.root) } catch (_: Exception) { } ; s.attached = false }
         sprites.remove(s.id)
+    }
+
+    // =====================================================================
+    //  실행 확인 아이콘
+    //   초록 점 = 정상 연결 · 회색 점 = 관제에서 숨김 · 빨간 점 = 서버 연결 안 됨
+    //   탭: 상태 안내 · 2초 길게 누르기: 설정 화면 열기 (손님이 실수로 못 열게)
+    // =====================================================================
+    @SuppressLint("ClickableViewAccessibility")
+    @Suppress("DEPRECATION")
+    private fun addStatusIcon() {
+        if (!BuildConfig.IS_TABLE || statusView != null) return
+        val size = dp(40f).toInt()
+        val box = FrameLayout(this)
+        val icon = ImageView(this)
+        icon.setImageResource(R.mipmap.ic_launcher)
+        box.addView(icon, FrameLayout.LayoutParams(size, size))
+        val dot = View(this)
+        dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.GRAY); setStroke(dp(2f).toInt(), Color.WHITE) }
+        val d = dp(13f).toInt()
+        box.addView(dot, FrameLayout.LayoutParams(d, d, Gravity.BOTTOM or Gravity.END))
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_PHONE
+        val lp = WindowManager.LayoutParams(size, size, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP or Gravity.START
+        val sp = Native.sp(this)
+        lp.x = sp.getInt("iconX", scrW - size - dp(10f).toInt())
+        lp.y = sp.getInt("iconY", dp(10f).toInt())
+        var sx = 0; var sy = 0; var tx = 0f; var ty = 0f; var moved = false
+        val longPress = Runnable {
+            if (!moved) {
+                try {
+                    startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { }
+            }
+        }
+        box.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = lp.x; sy = lp.y; tx = e.rawX; ty = e.rawY; moved = false; ui.postDelayed(longPress, 2000) }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - tx; val dy = e.rawY - ty
+                    if (abs(dx) > 12 || abs(dy) > 12) { moved = true; ui.removeCallbacks(longPress) }
+                    if (moved) { lp.x = sx + dx.toInt(); lp.y = sy + dy.toInt(); try { wm.updateViewLayout(box, lp) } catch (_: Exception) { } }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    ui.removeCallbacks(longPress)
+                    if (moved) sp.edit().putInt("iconX", lp.x).putInt("iconY", lp.y).apply()
+                    else if (e.eventTime - e.downTime < 600) android.widget.Toast.makeText(this, statusText(), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            true
+        }
+        try { wm.addView(box, lp); statusView = box; statusDot = dot; statusLp = lp } catch (_: Exception) { }
+        updateStatus()
+    }
+
+    private fun connected() = lastOk > 0 && System.currentTimeMillis() - lastOk < 30000
+
+    private fun statusText(): String {
+        val t = readConn()?.table?.ifEmpty { "전체" } ?: "미설정"
+        return when {
+            readConn() == null -> "그림 플로팅: 설정이 필요해요 (아이콘 2초 누르기)"
+            !connected() -> "그림 플로팅: 서버 연결 안 됨 · 테이블 $t"
+            paused -> "그림 플로팅: 관제에서 숨김 · 테이블 $t"
+            else -> "그림 플로팅 실행 중 · 테이블 $t · 그림 ${sprites.values.count { !it.dying }}개"
+        }
+    }
+
+    private fun updateStatus() {
+        val dot = statusDot ?: return
+        val c = when {
+            readConn() == null || !connected() -> Color.parseColor("#E5484D")
+            paused -> Color.parseColor("#9E9E9E")
+            else -> Color.parseColor("#22A861")
+        }
+        (dot.background as? GradientDrawable)?.setColor(c)
     }
 
     // =====================================================================

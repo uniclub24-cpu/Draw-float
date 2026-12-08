@@ -14,6 +14,25 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
+    buildFeatures { buildConfig = true }
+
+    // hub   = 관제 허브 (카운터/관리자 태블릿: 응모 내역·추첨·QR·테이블 숨기기/띄우기)
+    // table = 테이블 태블릿 (처음 한 번 설정 → 화면 없이 그림만 띄움 + 실행 확인 아이콘)
+    flavorDimensions += "role"
+    productFlavors {
+        create("hub") {
+            dimension = "role"
+            applicationId = "com.peli.drawfloat.hub"
+            buildConfigField("boolean", "IS_TABLE", "false")
+            resValue("string", "app_name", "그림 플로팅 관제")
+        }
+        create("table") {
+            dimension = "role"
+            applicationId = "com.peli.drawfloat.table"
+            buildConfigField("boolean", "IS_TABLE", "true")
+            resValue("string", "app_name", "그림 플로팅 테이블")
+        }
+    }
 
     // 고정 서명 키: GitHub Secrets(DRAW_KEYSTORE_B64 등)로 CI가 keystore.jks 를 만들어 둠.
     // 키가 같아야 태블릿에서 지우지 않고 업데이트 설치가 됨.

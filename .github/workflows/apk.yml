@@ -40,18 +40,19 @@ jobs:
       - name: 파일 이름 정리
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/*.apk "out/DrawFloat-hub-v1.0.${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/hub/release/*.apk "out/DrawFloat-HUB-v1.0.${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/table/release/*.apk "out/DrawFloat-TABLE-v1.0.${GITHUB_RUN_NUMBER}.apk"
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: DrawFloat-hub-apk
+          name: DrawFloat-apk
           path: out/*.apk
           if-no-files-found: error
       - name: 최신 APK를 Releases 에 올리기 (main 브랜치)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: hub-v1.0.${{ github.run_number }}
-          name: 그림 플로팅 허브 v1.0.${{ github.run_number }}
+          tag_name: v1.0.${{ github.run_number }}
+          name: 그림 플로팅 관제·테이블 v1.0.${{ github.run_number }}
           files: out/*.apk
           make_latest: true
